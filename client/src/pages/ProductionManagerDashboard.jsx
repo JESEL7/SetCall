@@ -1,21 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight,
-  Bell,
-  Building2,
   Calendar,
+  Check,
   ChevronDown,
-  ChevronRight,
   Download,
-  FileText,
   Home,
   MapPin,
   Menu,
   Pencil,
   Plus,
   Search,
-  Settings,
   Share2,
   User,
   X,
@@ -25,7 +20,10 @@ import {
   GroupIcon,
   TheaterMasksIcon,
 } from '../components/Icons';
+import { pdf } from '@react-pdf/renderer';
 import CreateCallSheetModal from '../components/CreateCallSheetModal';
+import EditCallSheetModal from '../components/EditCallSheetModal';
+import CallSheetPdf from '../components/CallSheetPdf';
 
 const AVATAR_PALETTE = [
   'bg-amber-100 text-amber-900',
@@ -37,57 +35,83 @@ const AVATAR_PALETTE = [
 ];
 
 const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard', icon: Home },
-  { id: 'call-sheets', label: 'Call Sheets', icon: Calendar },
-  { id: 'cast-crew', label: 'Cast & Crew', icon: GroupIcon },
-  { id: 'scenes', label: 'Scenes', icon: ClapperboardIcon },
-  { id: 'departments', label: 'Departments', icon: Building2 },
-  { id: 'locations', label: 'Locations', icon: MapPin },
-  { id: 'reports', label: 'Reports', icon: FileText },
+  { id: 'dashboard', label: 'Dashboard', icon: Home, to: '/manager' },
+  { id: 'cast-crew', label: 'Cast & Crew', icon: GroupIcon, to: '/cast-crew' },
 ];
 
 export default function ProductionManagerDashboard() {
   const [data, setData] = useState(null);
+  const [allSheets, setAllSheets] = useState([]);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [activeNav, setActiveNav] = useState('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('cast');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState({});
-  const [editingTimes, setEditingTimes] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [createMode, setCreateMode] = useState('new-day');
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [toast, setToast] = useState('');
 
-  const fetchLatestCallSheet = () => {
+  const loadCallSheets = async (targetId = null) => {
     setLoading(true);
     setError('');
-    fetch('/api/callsheets/latest')
-      .then(async (res) => {
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}));
-          throw new Error(body.error || 'Failed to load call sheet');
-        }
-        return res.json();
-      })
-      .then((sheet) => {
-        setData(sheet);
-      })
-      .catch((err) => {
-        setError(err.message);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
+    try {
+      const listRes = await fetch('/api/callsheets');
+      const list = listRes.ok ? await listRes.json() : [];
+      setAllSheets(Array.isArray(list) ? list : []);
+
+      const endpoint = targetId
+        ? `/api/callsheets/${targetId}`
+        : '/api/callsheets/latest';
+      const res = await fetch(endpoint);
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Failed to load call sheet');
+      }
+      const sheet = await res.json();
+      setData(sheet);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
-    fetchLatestCallSheet();
+    loadCallSheets();
   }, []);
 
   const showToast = (msg) => {
     setToast(msg);
     setTimeout(() => setToast(''), 2600);
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!data || downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const blob = await pdf(<CallSheetPdf data={data} />).toBlob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const slug = (data.productionTitle || 'SetCall')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+      a.href = url;
+      a.download = `${slug}-day-${data.shootDay || 1}-call-sheet.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('PDF downloaded');
+    } catch {
+      showToast('Failed to generate PDF');
+    } finally {
+      setDownloadingPdf(false);
+    }
   };
 
   const people = useMemo(() => {
@@ -121,29 +145,6 @@ export default function ProductionManagerDashboard() {
     setSelectedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const handleCallTimeChange = (id, value) => {
-    setData((prev) => ({
-      ...prev,
-      [activeTab]: prev[activeTab].map((item) =>
-        item._id === id ? { ...item, callTime: value } : item
-      ),
-    }));
-  };
-
-  const persistCallTime = async (id, callTime) => {
-    try {
-      const res = await fetch(`/api/cast-crew/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ callTime }),
-      });
-      if (!res.ok) throw new Error('Update failed');
-      showToast('Call time saved');
-    } catch {
-      showToast('Could not save call time');
-    }
-  };
-
   const managerName = data?.managerName || 'Darsan P';
   const managerFirst = managerName.split(' ')[0];
   const managerInitials = managerName
@@ -154,65 +155,40 @@ export default function ProductionManagerDashboard() {
     .toUpperCase();
 
   const SidebarContent = () => (
-    <div className="flex h-full flex-col justify-between px-3.5 py-5">
-      <div>
-        <Link
-          to="/"
-          className="mb-7 flex items-center gap-2.5 px-2.5 text-[#141414] transition-opacity hover:opacity-80"
-        >
-          <ClapperboardIcon className="h-5 w-5" />
-          <span className="text-[17px] font-bold tracking-tight">SetCall</span>
-        </Link>
-
-        <p className="mb-2.5 px-2.5 text-[11px] font-medium text-slate-400">
-          Production
-        </p>
-
-        <nav className="space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeNav === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setActiveNav(item.id);
-                  setMobileMenuOpen(false);
-                  if (item.id !== 'dashboard') {
-                    showToast(`${item.label} section coming in the next step.`);
-                  }
-                }}
-                className={`flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition-colors ${
-                  isActive
-                    ? 'bg-[#1c1c1e] text-white shadow-xs'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-[#141414]'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => {
-          setActiveNav('settings');
-          setMobileMenuOpen(false);
-          showToast('Settings coming in the next step.');
-        }}
-        className={`flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition-colors ${
-          activeNav === 'settings'
-            ? 'bg-[#1c1c1e] text-white'
-            : 'text-slate-600 hover:bg-slate-100 hover:text-[#141414]'
-        }`}
+    <div className="flex h-full flex-col px-3.5 py-5">
+      <Link
+        to="/"
+        className="mb-7 flex items-center gap-2.5 px-2.5 text-[#141414] transition-opacity hover:opacity-80"
       >
-        <Settings className="h-4 w-4 shrink-0" />
-        <span>Settings</span>
-      </button>
+        <ClapperboardIcon className="h-5 w-5" />
+        <span className="text-[17px] font-bold tracking-tight">SetCall</span>
+      </Link>
+
+      <p className="mb-2.5 px-2.5 text-[11px] font-medium text-slate-400">
+        Production
+      </p>
+
+      <nav className="space-y-1">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = item.id === 'dashboard';
+          return (
+            <Link
+              key={item.id}
+              to={item.to}
+              onClick={() => setMobileMenuOpen(false)}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition-colors ${
+                isActive
+                  ? 'bg-[#1c1c1e] text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-[#141414]'
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span>{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 
@@ -251,7 +227,7 @@ export default function ProductionManagerDashboard() {
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Header Bar */}
-        <header className="flex h-16 items-center justify-between border-b border-slate-200/70 bg-white/80 px-4 backdrop-blur-sm sm:px-7">
+        <header className="relative z-40 flex h-16 items-center justify-between border-b border-slate-200/70 bg-white/80 px-4 backdrop-blur-sm sm:px-7">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -262,31 +238,87 @@ export default function ProductionManagerDashboard() {
               <Menu className="h-5 w-5" />
             </button>
 
-            <button
-              type="button"
-              onClick={() => showToast('Production switcher')}
-              className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-1.5 text-xs font-medium text-[#141414] shadow-2xs transition-colors hover:bg-slate-50 sm:text-[13px]"
-            >
-              <span>{data?.productionTitle || 'SetCall Production'}</span>
-              <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setSwitcherOpen((prev) => !prev)}
+                className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-1.5 text-xs font-medium text-[#141414] shadow-2xs transition-colors hover:bg-slate-50 sm:text-[13px]"
+              >
+                <span>{data?.productionTitle || 'SetCall Production'}</span>
+                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+              </button>
+
+              {switcherOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setSwitcherOpen(false)}
+                  />
+                  <div className="absolute left-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl">
+                    <p className="px-3 py-1.5 text-[10.5px] font-semibold tracking-wider text-slate-400 uppercase">
+                      Switch Production / Call Sheet
+                    </p>
+                    {allSheets.length === 0 ? (
+                      <p className="px-3 py-2 text-xs text-slate-400">
+                        No call sheets available
+                      </p>
+                    ) : (
+                      allSheets.map((sheet) => {
+                        const isSelected = sheet._id === data?._id;
+                        return (
+                          <button
+                            key={sheet._id}
+                            type="button"
+                            onClick={() => {
+                              setSwitcherOpen(false);
+                              if (!isSelected) {
+                                loadCallSheets(sheet._id);
+                              }
+                            }}
+                            className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left transition-colors ${
+                              isSelected
+                                ? 'bg-[#f3f4f6] font-semibold text-[#141414]'
+                                : 'text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <div>
+                              <p className="text-xs font-medium text-[#141414]">
+                                {sheet.productionTitle}
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                Day {sheet.shootDay} &middot; {sheet.date}
+                              </p>
+                            </div>
+                            {isSelected && (
+                              <Check className="h-3.5 w-3.5 shrink-0 text-[#141414]" />
+                            )}
+                          </button>
+                        );
+                      })
+                    )}
+
+                    <div className="mt-1 border-t border-slate-100 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSwitcherOpen(false);
+                          setCreateMode('new-film');
+                          setCreateModalOpen(true);
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-[#141414] transition-colors hover:bg-slate-100"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Create New Film</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              onClick={() => showToast('No new notifications')}
-              className="relative cursor-pointer rounded-full p-2 text-slate-600 transition-colors hover:bg-slate-100"
-              aria-label="Notifications"
-            >
-              <Bell className="h-[18px] w-[18px]" />
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" />
-            </button>
-
-            <button
-              type="button"
-              className="flex cursor-pointer items-center gap-2.5 rounded-full py-1 pl-1 pr-2 transition-colors hover:bg-slate-100/80"
-            >
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2">
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1c1c1e] text-[11px] font-semibold text-white">
                 {managerInitials}
               </span>
@@ -298,8 +330,7 @@ export default function ProductionManagerDashboard() {
                   Production Manager
                 </p>
               </div>
-              <ChevronDown className="hidden h-3.5 w-3.5 text-slate-400 sm:block" />
-            </button>
+            </div>
           </div>
         </header>
 
@@ -334,7 +365,10 @@ export default function ProductionManagerDashboard() {
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={() => showToast('Share link copied to clipboard')}
+                    onClick={() => {
+                      navigator.clipboard?.writeText(window.location.href);
+                      showToast('Share link copied to clipboard');
+                    }}
                     className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-[#141414] shadow-2xs transition-colors hover:bg-slate-50"
                   >
                     <Share2 className="h-3.5 w-3.5 text-slate-600" />
@@ -343,16 +377,29 @@ export default function ProductionManagerDashboard() {
 
                   <button
                     type="button"
-                    onClick={() => window.print()}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-[#141414] shadow-2xs transition-colors hover:bg-slate-50"
+                    disabled={downloadingPdf}
+                    onClick={handleDownloadPdf}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-[#141414] shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-50"
                   >
                     <Download className="h-3.5 w-3.5 text-slate-600" />
-                    <span>Download PDF</span>
+                    <span>{downloadingPdf ? 'Generating...' : 'Download PDF'}</span>
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => setCreateModalOpen(true)}
+                    onClick={() => setEditModalOpen(true)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-[#141414] shadow-2xs transition-colors hover:bg-slate-50"
+                  >
+                    <Pencil className="h-3.5 w-3.5 text-slate-600" />
+                    <span>Edit Call Sheet</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreateMode('new-day');
+                      setCreateModalOpen(true);
+                    }}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#141414] px-4 py-2 text-xs font-medium text-white shadow-xs transition-colors hover:bg-[#262626]"
                   >
                     <Plus className="h-3.5 w-3.5" />
@@ -456,16 +503,6 @@ export default function ProductionManagerDashboard() {
                         Today&apos;s Schedule
                       </h3>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        showToast('Full schedule view coming next.')
-                      }
-                      className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-[#141414]"
-                    >
-                      <span>View Full Schedule</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
                   </div>
 
                   <div className="relative mt-5 space-y-4 pl-5">
@@ -510,27 +547,13 @@ export default function ProductionManagerDashboard() {
                         Scenes for Today ({data.scenes?.length ?? 0})
                       </h3>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => showToast('Scene manager coming next.')}
-                      className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-[#141414]"
-                    >
-                      <span>Manage Scenes</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
                   </div>
 
                   <div className="mt-4 divide-y divide-slate-100">
                     {(data.scenes || []).map((scene) => (
-                      <button
+                      <div
                         key={scene._id || scene.sceneNumber}
-                        type="button"
-                        onClick={() =>
-                          showToast(
-                            `Scene ${scene.sceneNumber}: ${scene.description}`
-                          )
-                        }
-                        className="flex w-full cursor-pointer items-center justify-between py-2.5 text-left transition-colors hover:bg-slate-50/70"
+                        className="flex w-full items-center justify-between py-2.5 text-left"
                       >
                         <div className="flex items-center gap-3.5">
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#f3f4f6] text-xs font-bold text-[#141414]">
@@ -541,13 +564,12 @@ export default function ProductionManagerDashboard() {
                               {scene.description}
                             </p>
                             <p className="text-[11.5px] text-slate-500">
-                              Pages: {scene.pages} &nbsp;|&nbsp; Est.{' '}
+                              {scene.time} &nbsp;|&nbsp; Pages: {scene.pages} &nbsp;|&nbsp; Est.{' '}
                               {scene.estDuration}
                             </p>
                           </div>
                         </div>
-                        <ChevronRight className="h-4 w-4 text-slate-400" />
-                      </button>
+                      </div>
                     ))}
                   </div>
                 </section>
@@ -593,21 +615,6 @@ export default function ProductionManagerDashboard() {
                         className="w-full rounded-full border border-slate-200 bg-white py-1.5 pl-8.5 pr-3.5 text-xs text-[#141414] placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
                       />
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setEditingTimes((prev) => !prev)}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                        editingTimes
-                          ? 'border-[#141414] bg-[#141414] text-white'
-                          : 'border-slate-200 bg-white text-[#141414] hover:bg-slate-50'
-                      }`}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      <span>
-                        {editingTimes ? 'Done Editing' : 'Edit Call Times'}
-                      </span>
-                    </button>
                   </div>
                 </div>
 
@@ -629,14 +636,13 @@ export default function ProductionManagerDashboard() {
                         <th className="py-2.5">Call Time</th>
                         <th className="py-2.5">Department</th>
                         <th className="py-2.5">Status</th>
-                        <th className="w-8 py-2.5" />
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-[13px]">
                       {filteredPeople.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={7}
+                            colSpan={6}
                             className="py-8 text-center text-xs text-slate-400"
                           >
                             {searchQuery
@@ -679,44 +685,23 @@ export default function ProductionManagerDashboard() {
                               {person.role}
                             </td>
                             <td className="py-3 font-semibold text-[#141414] tabular-nums">
-                              {editingTimes ? (
-                                <input
-                                  type="text"
-                                  value={person.callTime}
-                                  onChange={(e) =>
-                                    handleCallTimeChange(
-                                      person._id,
-                                      e.target.value
-                                    )
-                                  }
-                                  onBlur={(e) =>
-                                    persistCallTime(person._id, e.target.value)
-                                  }
-                                  className="w-24 rounded-lg border border-slate-300 px-2 py-1 text-xs font-semibold focus:border-[#141414] focus:outline-none"
-                                />
-                              ) : (
-                                person.callTime
-                              )}
+                              {person.callTime}
                             </td>
                             <td className="py-3 text-slate-600">
                               {person.department}
                             </td>
                             <td className="py-3">
-                              <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                                  person.status === 'On Set'
+                                    ? 'bg-sky-50 text-sky-700'
+                                    : person.status === 'Pending'
+                                      ? 'bg-amber-50 text-amber-700'
+                                      : 'bg-emerald-50 text-emerald-700'
+                                }`}
+                              >
                                 {person.status}
                               </span>
-                            </td>
-                            <td className="py-3 text-right">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  showToast(`${person.name} — ${person.role}`)
-                                }
-                                className="cursor-pointer rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                                aria-label={`Details for ${person.name}`}
-                              >
-                                <ChevronDown className="h-4 w-4" />
-                              </button>
                             </td>
                           </tr>
                         ))
@@ -734,11 +719,28 @@ export default function ProductionManagerDashboard() {
       <CreateCallSheetModal
         isOpen={createModalOpen}
         onClose={() => setCreateModalOpen(false)}
-        onCreated={() => {
-          fetchLatestCallSheet();
-          showToast('Call sheet created!');
+        onCreated={(created) => {
+          loadCallSheets(created?._id);
+          showToast(
+            createMode === 'new-film'
+              ? `Created ${created?.productionTitle || 'new film'}!`
+              : 'Call sheet created!'
+          );
         }}
+        mode={createMode}
         defaultProduction={data?.productionTitle}
+        defaultShootDay={(data?.shootDay || 0) + 1}
+      />
+
+      {/* Edit Call Sheet Modal */}
+      <EditCallSheetModal
+        isOpen={editModalOpen}
+        onClose={() => setEditModalOpen(false)}
+        callSheet={data}
+        onUpdated={() => {
+          loadCallSheets(data?._id);
+          showToast('Call sheet updated!');
+        }}
       />
 
       {/* Subtle Toast */}

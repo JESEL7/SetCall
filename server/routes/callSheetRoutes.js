@@ -26,6 +26,42 @@ router.get('/', async (_req, res) => {
   }
 });
 
+async function hydrateCallSheet(sheet) {
+  const members = await CastCrew.find({
+    $or: [{ callSheetId: sheet._id }, { callSheetId: { $exists: false } }],
+  })
+    .sort({ callTime: 1 })
+    .lean();
+
+  const sortedScenes = [...(sheet.scenes || [])].sort(
+    (a, b) => toMinutes(a.time) - toMinutes(b.time)
+  );
+  const sortedSchedule = [...(sheet.schedule || [])].sort(
+    (a, b) => toMinutes(a.time) - toMinutes(b.time)
+  );
+
+  const cast = members
+    .filter((m) => m.type === 'cast')
+    .sort((a, b) => toMinutes(a.callTime) - toMinutes(b.callTime));
+  const crew = members
+    .filter((m) => m.type === 'crew')
+    .sort((a, b) => toMinutes(a.callTime) - toMinutes(b.callTime));
+
+  return {
+    ...sheet,
+    scenes: sortedScenes,
+    schedule: sortedSchedule,
+    cast,
+    crew,
+    stats: {
+      total: cast.length + crew.length,
+      cast: cast.length,
+      crew: crew.length,
+      scenes: sortedScenes.length,
+    },
+  };
+}
+
 // GET /api/callsheets/latest — Active/latest call sheet with sorted scenes & cast/crew
 router.get('/latest', async (_req, res) => {
   try {
@@ -33,53 +69,20 @@ router.get('/latest', async (_req, res) => {
     if (!sheet) {
       return res.status(404).json({ error: 'No call sheets found' });
     }
-
-    const members = await CastCrew.find({
-      $or: [{ callSheetId: sheet._id }, { callSheetId: { $exists: false } }],
-    })
-      .sort({ callTime: 1 })
-      .lean();
-
-    const sortedScenes = [...(sheet.scenes || [])].sort(
-      (a, b) => toMinutes(a.time) - toMinutes(b.time)
-    );
-    const sortedSchedule = [...(sheet.schedule || [])].sort(
-      (a, b) => toMinutes(a.time) - toMinutes(b.time)
-    );
-
-    const cast = members
-      .filter((m) => m.type === 'cast')
-      .sort((a, b) => toMinutes(a.callTime) - toMinutes(b.callTime));
-    const crew = members
-      .filter((m) => m.type === 'crew')
-      .sort((a, b) => toMinutes(a.callTime) - toMinutes(b.callTime));
-
-    res.json({
-      ...sheet,
-      scenes: sortedScenes,
-      schedule: sortedSchedule,
-      cast,
-      crew,
-      stats: {
-        total: cast.length + crew.length,
-        cast: cast.length,
-        crew: crew.length,
-        scenes: sortedScenes.length,
-      },
-    });
+    res.json(await hydrateCallSheet(sheet));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// GET /api/callsheets/:id — Single call sheet by ID
+// GET /api/callsheets/:id — Single hydrated call sheet by ID
 router.get('/:id', async (req, res) => {
   try {
     const sheet = await CallSheet.findById(req.params.id).lean();
     if (!sheet) {
       return res.status(404).json({ error: 'Call sheet not found' });
     }
-    res.json(sheet);
+    res.json(await hydrateCallSheet(sheet));
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

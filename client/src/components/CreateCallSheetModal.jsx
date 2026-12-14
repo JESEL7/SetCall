@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import { ClapperboardIcon } from './Icons';
 
@@ -28,10 +28,12 @@ export default function CreateCallSheetModal({
   isOpen,
   onClose,
   onCreated,
-  defaultProduction = 'Ahalya (Feature Film)',
+  mode = 'new-day',
+  defaultProduction = '',
+  defaultShootDay = 1,
 }) {
   const [productionTitle, setProductionTitle] = useState(defaultProduction);
-  const [shootDay, setShootDay] = useState(1);
+  const [shootDay, setShootDay] = useState(defaultShootDay);
   const [totalDays, setTotalDays] = useState(28);
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [location, setLocation] = useState('');
@@ -44,6 +46,19 @@ export default function CreateCallSheetModal({
   ]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setError('');
+    setProductionTitle(mode === 'new-film' ? '' : defaultProduction);
+    setShootDay(mode === 'new-film' ? 1 : defaultShootDay);
+    setLocation('');
+    setGeneralCallTime('06:30');
+    setScenes([
+      { sceneNumber: '1', description: '', time: '08:00', pages: '1', estDuration: '1h' },
+    ]);
+    setCastRows([{ name: '', role: '', callTime: '07:00' }]);
+  }, [isOpen, mode, defaultProduction, defaultShootDay]);
 
   if (!isOpen) return null;
 
@@ -190,10 +205,14 @@ export default function CreateCallSheetModal({
                 id="create-callsheet-title"
                 className="text-base font-bold text-[#141414]"
               >
-                Create Call Sheet
+                {mode === 'new-film'
+                  ? 'Create New Film & Call Sheet'
+                  : 'Create Call Sheet'}
               </h2>
               <p className="text-[11.5px] text-slate-500">
-                Enter shoot day details, scenes, and cast call times.
+                {mode === 'new-film'
+                  ? 'Start a new production and add its first shoot day.'
+                  : 'Enter shoot day details, scenes, and cast call times.'}
               </p>
             </div>
           </div>
@@ -228,13 +247,14 @@ export default function CreateCallSheetModal({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Production Title
+                  Production Title *
                 </label>
                 <input
                   type="text"
+                  required
                   value={productionTitle}
                   onChange={(e) => setProductionTitle(e.target.value)}
-                  placeholder="e.g. Ahalya (Feature Film)"
+                  placeholder="e.g. Vikram (Feature Film)"
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-[#141414] focus:border-[#141414] focus:outline-none"
                 />
               </div>
