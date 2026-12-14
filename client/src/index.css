@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+      sans-serif;
+    background-color: #f8f9fb;
+    color: #141414;
+  }
+}
+
+/* Subtle custom scrollbar for the cast selection list */
+.cast-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.cast-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cast-scroll::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 9999px;
+}
+
+.cast-scroll::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
+}
