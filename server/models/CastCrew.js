@@ -27,7 +27,7 @@ const castCrewSchema = new mongoose.Schema(
 );
 
 // Auto-generate initials from name if not explicitly provided
-castCrewSchema.pre('save', function (next) {
+castCrewSchema.pre('save', function () {
   if (!this.initials && this.name) {
     const parts = this.name.trim().split(/\s+/);
     this.initials =
@@ -35,7 +35,6 @@ castCrewSchema.pre('save', function (next) {
         ? `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase()
         : parts[0].slice(0, 2).toUpperCase();
   }
-  next();
 });
 
 export default mongoose.model('CastCrew', castCrewSchema);

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Calendar, Clock, MapPin, Plus, Trash2, X } from 'lucide-react';
 import { ClapperboardIcon } from './Icons';
+import ConfirmDeleteModal from './ConfirmDeleteModal';
 
 export default function EditCallSheetModal({
   isOpen,
   onClose,
   callSheet,
   onUpdated,
+  onDeleted,
 }) {
   const [productionTitle, setProductionTitle] = useState('');
   const [shootDay, setShootDay] = useState(1);
@@ -19,11 +21,14 @@ export default function EditCallSheetModal({
   const [members, setMembers] = useState([]);
   const [deletedMemberIds, setDeletedMemberIds] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!isOpen || !callSheet) return;
     setError('');
+    setConfirmDelete(false);
     setProductionTitle(callSheet.productionTitle || '');
     setShootDay(callSheet.shootDay || 1);
     setTotalDays(callSheet.totalDays || 1);
@@ -684,24 +689,65 @@ export default function EditCallSheetModal({
         </form>
 
         {/* Pinned Footer */}
-        <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-slate-100 bg-white px-6 py-4">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 bg-white px-6 py-4">
           <button
             type="button"
-            onClick={onClose}
-            className="cursor-pointer rounded-full border border-slate-200 px-5 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            onClick={() => setConfirmDelete(true)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-rose-200 px-4 py-2 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50"
           >
-            Cancel
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Delete Call Sheet</span>
           </button>
-          <button
-            type="submit"
-            form="edit-callsheet-form"
-            disabled={submitting}
-            className="cursor-pointer rounded-full bg-[#141414] px-6 py-2.5 text-xs font-medium text-white shadow-xs hover:bg-[#262626] disabled:opacity-50"
-          >
-            {submitting ? 'Saving...' : 'Save Changes'}
-          </button>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="cursor-pointer rounded-full border border-slate-200 px-5 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="edit-callsheet-form"
+              disabled={submitting || deleting}
+              className="cursor-pointer rounded-full bg-[#141414] px-6 py-2.5 text-xs font-medium text-white shadow-xs hover:bg-[#262626] disabled:opacity-50"
+            >
+              {submitting ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
         </div>
       </div>
+
+      <ConfirmDeleteModal
+        isOpen={confirmDelete}
+        title="Delete Call Sheet?"
+        message={`This will permanently delete "${callSheet.productionTitle} — Day ${callSheet.shootDay}" and its linked cast & crew.`}
+        confirmLabel="Delete Call Sheet"
+        loading={deleting}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={async () => {
+          setDeleting(true);
+          setError('');
+          try {
+            const res = await fetch(`/api/callsheets/${callSheet._id}`, {
+              method: 'DELETE',
+            });
+            if (!res.ok) {
+              const body = await res.json().catch(() => ({}));
+              throw new Error(body.error || 'Delete failed');
+            }
+            setConfirmDelete(false);
+            onDeleted?.(callSheet._id);
+            onClose();
+          } catch (err) {
+            setError(err.message);
+            setConfirmDelete(false);
+          } finally {
+            setDeleting(false);
+          }
+        }}
+      />
     </div>
   );
 }

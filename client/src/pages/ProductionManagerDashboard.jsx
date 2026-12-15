@@ -12,6 +12,7 @@ import {
   Plus,
   Search,
   Share2,
+  Trash2,
   User,
   X,
 } from 'lucide-react';
@@ -24,6 +25,8 @@ import { pdf } from '@react-pdf/renderer';
 import CreateCallSheetModal from '../components/CreateCallSheetModal';
 import EditCallSheetModal from '../components/EditCallSheetModal';
 import CallSheetPdf from '../components/CallSheetPdf';
+import AiAssistantDrawer from '../components/AiAssistantDrawer';
+import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 
 const AVATAR_PALETTE = [
   'bg-amber-100 text-amber-900',
@@ -43,6 +46,8 @@ export default function ProductionManagerDashboard() {
   const [data, setData] = useState(null);
   const [allSheets, setAllSheets] = useState([]);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [daySwitcherOpen, setDaySwitcherOpen] = useState(false);
+  const [pdfMenuOpen, setPdfMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -52,6 +57,9 @@ export default function ProductionManagerDashboard() {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [createMode, setCreateMode] = useState('new-day');
+  const [aiParsedData, setAiParsedData] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deletingSheet, setDeletingSheet] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [toast, setToast] = useState('');
 
@@ -89,30 +97,114 @@ export default function ProductionManagerDashboard() {
     setTimeout(() => setToast(''), 2600);
   };
 
-  const handleDownloadPdf = async () => {
-    if (!data || downloadingPdf) return;
+  const confirmDeleteCallSheet = async () => {
+    if (!deleteTarget || deletingSheet) return;
+    setDeletingSheet(true);
+    try {
+      const res = await fetch(`/api/callsheets/${deleteTarget._id}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) throw new Error('Delete failed');
+      const deletedId = deleteTarget._id;
+      setDeleteTarget(null);
+      setSwitcherOpen(false);
+      await loadCallSheets(deletedId === data?._id ? null : data?._id);
+      showToast('Call sheet deleted');
+    } catch {
+      showToast('Could not delete call sheet');
+    } finally {
+      setDeletingSheet(false);
+    }
+  };
+
+  const handleDownloadDayPdf = async (targetSheet = data) => {
+    if (!targetSheet || downloadingPdf) return;
+    setPdfMenuOpen(false);
     setDownloadingPdf(true);
     try {
-      const blob = await pdf(<CallSheetPdf data={data} />).toBlob();
+      const blob = await pdf(<CallSheetPdf sheets={[targetSheet]} />).toBlob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const slug = (data.productionTitle || 'SetCall')
+      const slug = (targetSheet.productionTitle || 'SetCall')
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '');
       a.href = url;
-      a.download = `${slug}-day-${data.shootDay || 1}-call-sheet.pdf`;
+      a.download = `${slug}-day-${targetSheet.shootDay || 1}-call-sheet.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      showToast('PDF downloaded');
+      showToast(`Downloaded Day ${targetSheet.shootDay} PDF`);
     } catch {
       showToast('Failed to generate PDF');
     } finally {
       setDownloadingPdf(false);
     }
   };
+
+  const handleDownloadAllDaysPdf = async () => {
+    if (!data?.productionTitle || downloadingPdf) return;
+    setPdfMenuOpen(false);
+    setDownloadingPdf(true);
+    try {
+      const res = await fetch(
+        `/api/callsheets/production/${encodeURIComponent(data.productionTitle)}/hydrated`
+      );
+      if (!res.ok) throw new Error('Failed to load production days');
+      const sheets = await res.json();
+      const blob = await pdf(<CallSheetPdf sheets={sheets} />).toBlob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const slug = data.productionTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+      a.href = url;
+      a.download = `${slug}-all-days-call-sheets.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Downloaded All ${sheets.length} Days PDF`);
+    } catch {
+      showToast('Failed to generate combined PDF');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
+  const productionGroups = useMemo(() => {
+    const map = new Map();
+    for (const s of allSheets) {
+      const title = s.productionTitle || 'Untitled Production';
+      if (!map.has(title)) map.set(title, []);
+      map.get(title).push(s);
+    }
+    return Array.from(map.entries()).map(([title, sheets]) => {
+      const sorted = [...sheets].sort(
+        (a, b) => (a.shootDay || 1) - (b.shootDay || 1)
+      );
+      return {
+        title,
+        sheets: sorted,
+        latestSheet: sorted[sorted.length - 1],
+      };
+    });
+  }, [allSheets]);
+
+  const activeProductionDays = useMemo(() => {
+    if (!data?.productionTitle) return [];
+    const group = productionGroups.find((g) => g.title === data.productionTitle);
+    return group ? group.sheets : [];
+  }, [productionGroups, data?.productionTitle]);
+
+  const nextShootDay = useMemo(() => {
+    if (activeProductionDays.length === 0) return 1;
+    return (
+      Math.max(...activeProductionDays.map((s) => Number(s.shootDay) || 1)) + 1
+    );
+  }, [activeProductionDays]);
 
   const people = useMemo(() => {
     if (!data) return [];
@@ -145,7 +237,7 @@ export default function ProductionManagerDashboard() {
     setSelectedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const managerName = data?.managerName || 'Darsan P';
+  const managerName = data?.managerName || 'Jesel';
   const managerFirst = managerName.split(' ')[0];
   const managerInitials = managerName
     .split(/\s+/)
@@ -256,23 +348,23 @@ export default function ProductionManagerDashboard() {
                   />
                   <div className="absolute left-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl">
                     <p className="px-3 py-1.5 text-[10.5px] font-semibold tracking-wider text-slate-400 uppercase">
-                      Switch Production / Call Sheet
+                      Switch Production
                     </p>
-                    {allSheets.length === 0 ? (
+                    {productionGroups.length === 0 ? (
                       <p className="px-3 py-2 text-xs text-slate-400">
-                        No call sheets available
+                        No productions available
                       </p>
                     ) : (
-                      allSheets.map((sheet) => {
-                        const isSelected = sheet._id === data?._id;
+                      productionGroups.map((group) => {
+                        const isSelected = group.title === data?.productionTitle;
                         return (
                           <button
-                            key={sheet._id}
+                            key={group.title}
                             type="button"
                             onClick={() => {
                               setSwitcherOpen(false);
-                              if (!isSelected) {
-                                loadCallSheets(sheet._id);
+                              if (!isSelected && group.latestSheet) {
+                                loadCallSheets(group.latestSheet._id);
                               }
                             }}
                             className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left transition-colors ${
@@ -283,10 +375,13 @@ export default function ProductionManagerDashboard() {
                           >
                             <div>
                               <p className="text-xs font-medium text-[#141414]">
-                                {sheet.productionTitle}
+                                {group.title}
                               </p>
                               <p className="text-[11px] text-slate-400">
-                                Day {sheet.shootDay} &middot; {sheet.date}
+                                {group.sheets.length}{' '}
+                                {group.sheets.length === 1
+                                  ? 'call sheet'
+                                  : 'call sheets'}
                               </p>
                             </div>
                             {isSelected && (
@@ -315,6 +410,102 @@ export default function ProductionManagerDashboard() {
                 </>
               )}
             </div>
+
+            {/* Shoot Day Switcher (View Older / Newer Days) */}
+            {data && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setDaySwitcherOpen((prev) => !prev)}
+                  className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200/90 bg-white px-3 py-1.5 text-xs font-medium text-[#141414] shadow-2xs transition-colors hover:bg-slate-50"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-slate-500" />
+                  <span>Day {data.shootDay}</span>
+                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                </button>
+
+                {daySwitcherOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setDaySwitcherOpen(false)}
+                    />
+                    <div className="absolute left-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl">
+                      <p className="px-3 py-1.5 text-[10.5px] font-semibold tracking-wider text-slate-400 uppercase">
+                        Shoot Days ({activeProductionDays.length})
+                      </p>
+                      <div className="max-h-60 space-y-0.5 overflow-y-auto">
+                        {activeProductionDays.map((sheet) => {
+                          const isSelected = sheet._id === data._id;
+                          return (
+                            <div
+                              key={sheet._id}
+                              className={`flex items-center justify-between rounded-xl px-3 py-2 transition-colors ${
+                                isSelected
+                                  ? 'bg-[#f3f4f6] font-semibold text-[#141414]'
+                                  : 'text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDaySwitcherOpen(false);
+                                  if (!isSelected) {
+                                    loadCallSheets(sheet._id);
+                                  }
+                                }}
+                                className="flex-1 cursor-pointer text-left"
+                              >
+                                <p className="text-xs font-medium text-[#141414]">
+                                  Day {sheet.shootDay}
+                                </p>
+                                <p className="text-[11px] text-slate-400">
+                                  {sheet.date} &middot; {sheet.location}
+                                </p>
+                              </button>
+
+                              <div className="flex items-center gap-1.5">
+                                {isSelected && (
+                                  <Check className="h-3.5 w-3.5 shrink-0 text-[#141414]" />
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDaySwitcherOpen(false);
+                                    setDeleteTarget(sheet);
+                                  }}
+                                  className="cursor-pointer rounded-md p-1 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                                  aria-label={`Delete Day ${sheet.shootDay}`}
+                                  title="Delete call sheet"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="mt-1 border-t border-slate-100 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDaySwitcherOpen(false);
+                            setCreateMode('new-day');
+                            setCreateModalOpen(true);
+                          }}
+                          className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold text-[#141414] transition-colors hover:bg-slate-100"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Add Shoot Day (Day {nextShootDay})</span>
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-3">
@@ -346,8 +537,19 @@ export default function ProductionManagerDashboard() {
                 No Call Sheet Data Found
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                {error || 'Connect MongoDB in server/.env and run npm run seed inside server/.'}
+                {error || 'Create a new film or call sheet to get started.'}
               </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateMode('new-film');
+                  setCreateModalOpen(true);
+                }}
+                className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#141414] px-5 py-2.5 text-xs font-medium text-white hover:bg-[#262626]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Create New Film</span>
+              </button>
             </div>
           ) : (
             <>
@@ -375,15 +577,47 @@ export default function ProductionManagerDashboard() {
                     <span>Share Call Sheet</span>
                   </button>
 
-                  <button
-                    type="button"
-                    disabled={downloadingPdf}
-                    onClick={handleDownloadPdf}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-[#141414] shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-50"
-                  >
-                    <Download className="h-3.5 w-3.5 text-slate-600" />
-                    <span>{downloadingPdf ? 'Generating...' : 'Download PDF'}</span>
-                  </button>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      disabled={downloadingPdf}
+                      onClick={() => setPdfMenuOpen((prev) => !prev)}
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-[#141414] shadow-2xs transition-colors hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      <Download className="h-3.5 w-3.5 text-slate-600" />
+                      <span>
+                        {downloadingPdf ? 'Generating...' : 'Download PDF'}
+                      </span>
+                      <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                    </button>
+
+                    {pdfMenuOpen && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-30"
+                          onClick={() => setPdfMenuOpen(false)}
+                        />
+                        <div className="absolute right-0 top-full z-40 mt-2 w-56 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadDayPdf(data)}
+                            className="flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium text-[#141414] transition-colors hover:bg-slate-100"
+                          >
+                            <span>Export Day {data.shootDay} PDF</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleDownloadAllDaysPdf}
+                            className="flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium text-[#141414] transition-colors hover:bg-slate-100"
+                          >
+                            <span>
+                              Export All Days ({activeProductionDays.length})
+                            </span>
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
 
                   <button
                     type="button"
@@ -718,8 +952,12 @@ export default function ProductionManagerDashboard() {
       {/* Create Call Sheet Modal */}
       <CreateCallSheetModal
         isOpen={createModalOpen}
-        onClose={() => setCreateModalOpen(false)}
+        onClose={() => {
+          setCreateModalOpen(false);
+          setAiParsedData(null);
+        }}
         onCreated={(created) => {
+          setAiParsedData(null);
           loadCallSheets(created?._id);
           showToast(
             createMode === 'new-film'
@@ -729,7 +967,11 @@ export default function ProductionManagerDashboard() {
         }}
         mode={createMode}
         defaultProduction={data?.productionTitle}
-        defaultShootDay={(data?.shootDay || 0) + 1}
+        defaultShootDay={nextShootDay}
+        initialAiData={aiParsedData}
+        previousDayNumber={data?.shootDay}
+        previousCast={data?.cast || []}
+        previousCrew={data?.crew || []}
       />
 
       {/* Edit Call Sheet Modal */}
@@ -741,11 +983,42 @@ export default function ProductionManagerDashboard() {
           loadCallSheets(data?._id);
           showToast('Call sheet updated!');
         }}
+        onDeleted={() => {
+          setData(null);
+          loadCallSheets();
+          showToast('Call sheet deleted');
+        }}
+      />
+
+      {/* Delete Confirmation Modal */}
+      <ConfirmDeleteModal
+        isOpen={Boolean(deleteTarget)}
+        title="Delete Call Sheet?"
+        message={
+          deleteTarget
+            ? `This will permanently delete "${deleteTarget.productionTitle} — Day ${deleteTarget.shootDay}" and its linked cast & crew.`
+            : ''
+        }
+        confirmLabel="Delete Call Sheet"
+        loading={deletingSheet}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={confirmDeleteCallSheet}
+      />
+
+      {/* AI Assistant Chatbot */}
+      <AiAssistantDrawer
+        callSheetId={data?._id}
+        productionTitle={data?.productionTitle}
+        onApplyParsedData={(parsed) => {
+          setAiParsedData(parsed);
+          setCreateMode(parsed.productionTitle ? 'new-film' : 'new-day');
+          setCreateModalOpen(true);
+        }}
       />
 
       {/* Subtle Toast */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-full bg-[#141414] px-4 py-2 text-xs font-medium text-white shadow-lg">
+        <div className="fixed bottom-16 right-5 z-50 rounded-full bg-[#141414] px-4 py-2 text-xs font-medium text-white shadow-lg">
           {toast}
         </div>
       )}

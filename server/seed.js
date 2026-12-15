@@ -29,7 +29,7 @@ const seedData = async () => {
       date: 'Fri, 13 Dec 2026',
       location: 'Hill View Studios',
       generalCallTime: '06:30 AM',
-      managerName: 'Darsan P',
+      managerName: 'Jesel',
       scenes: [
         {
           sceneNumber: '23',

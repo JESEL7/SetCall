@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import callSheetRoutes from './routes/callSheetRoutes.js';
 import castCrewRoutes from './routes/castCrewRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
 
 dotenv.config();
 
@@ -25,6 +26,7 @@ app.get('/api/health', (_req, res) => {
 // MongoDB-backed API routes
 app.use('/api/callsheets', callSheetRoutes);
 app.use('/api/cast-crew', castCrewRoutes);
+app.use('/api/ai', aiRoutes);
 
 const startServer = async () => {
   if (!process.env.MONGO_URI) {

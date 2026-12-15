@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { ClapperboardIcon } from './Icons';
 
 function formatDateLabel(isoDate) {
@@ -31,6 +31,10 @@ export default function CreateCallSheetModal({
   mode = 'new-day',
   defaultProduction = '',
   defaultShootDay = 1,
+  initialAiData = null,
+  previousDayNumber = null,
+  previousCast = [],
+  previousCrew = [],
 }) {
   const [productionTitle, setProductionTitle] = useState(defaultProduction);
   const [shootDay, setShootDay] = useState(defaultShootDay);
@@ -45,11 +49,65 @@ export default function CreateCallSheetModal({
     { name: '', role: '', callTime: '07:00' },
   ]);
   const [submitting, setSubmitting] = useState(false);
+  const [copyPreviousTeam, setCopyPreviousTeam] = useState(false);
+  const [aiText, setAiText] = useState('');
+  const [aiParsing, setAiParsing] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
     setError('');
+    setAiText('');
+    setCopyPreviousTeam(false);
+    if (initialAiData) {
+      setProductionTitle(
+        initialAiData.productionTitle ||
+          (mode === 'new-film' ? '' : defaultProduction)
+      );
+      setShootDay(mode === 'new-film' ? 1 : defaultShootDay);
+      if (
+        initialAiData.date &&
+        /^\d{4}-\d{2}-\d{2}$/.test(initialAiData.date)
+      ) {
+        setDate(initialAiData.date);
+      }
+      setLocation(initialAiData.location || '');
+      setGeneralCallTime(
+        initialAiData.generalCallTime &&
+          /^\d{2}:\d{2}$/.test(initialAiData.generalCallTime)
+          ? initialAiData.generalCallTime
+          : '06:30'
+      );
+      setScenes(
+        Array.isArray(initialAiData.scenes) && initialAiData.scenes.length > 0
+          ? initialAiData.scenes.map((s, idx) => ({
+              sceneNumber: s.sceneNumber || String(idx + 1),
+              description: s.description || '',
+              time: /^\d{2}:\d{2}$/.test(s.time) ? s.time : '08:00',
+              pages: s.pages || '1',
+              estDuration: s.estDuration || '1h',
+            }))
+          : [
+              {
+                sceneNumber: '1',
+                description: '',
+                time: '08:00',
+                pages: '1',
+                estDuration: '1h',
+              },
+            ]
+      );
+      setCastRows(
+        Array.isArray(initialAiData.cast) && initialAiData.cast.length > 0
+          ? initialAiData.cast.map((c) => ({
+              name: c.name || '',
+              role: c.role || '',
+              callTime: /^\d{2}:\d{2}$/.test(c.callTime) ? c.callTime : '07:00',
+            }))
+          : [{ name: '', role: '', callTime: '07:00' }]
+      );
+      return;
+    }
     setProductionTitle(mode === 'new-film' ? '' : defaultProduction);
     setShootDay(mode === 'new-film' ? 1 : defaultShootDay);
     setLocation('');
@@ -58,7 +116,7 @@ export default function CreateCallSheetModal({
       { sceneNumber: '1', description: '', time: '08:00', pages: '1', estDuration: '1h' },
     ]);
     setCastRows([{ name: '', role: '', callTime: '07:00' }]);
-  }, [isOpen, mode, defaultProduction, defaultShootDay]);
+  }, [isOpen, mode, defaultProduction, defaultShootDay, initialAiData]);
 
   if (!isOpen) return null;
 
@@ -97,6 +155,54 @@ export default function CreateCallSheetModal({
     setCastRows((prev) =>
       prev.map((c, i) => (i === idx ? { ...c, [field]: value } : c))
     );
+  };
+
+  const handleAiFill = async () => {
+    if (!aiText.trim() || aiParsing) return;
+    setError('');
+    setAiParsing(true);
+    try {
+      const res = await fetch('/api/ai/parse-callsheet', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: aiText }),
+      });
+      const parsed = await res.json();
+      if (!res.ok) throw new Error(parsed.error || 'AI parsing failed');
+
+      if (parsed.productionTitle) setProductionTitle(parsed.productionTitle);
+      if (parsed.date && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date)) {
+        setDate(parsed.date);
+      }
+      if (parsed.location) setLocation(parsed.location);
+      if (parsed.generalCallTime && /^\d{2}:\d{2}$/.test(parsed.generalCallTime)) {
+        setGeneralCallTime(parsed.generalCallTime);
+      }
+      if (Array.isArray(parsed.scenes) && parsed.scenes.length > 0) {
+        setScenes(
+          parsed.scenes.map((s, idx) => ({
+            sceneNumber: s.sceneNumber || String(idx + 1),
+            description: s.description || '',
+            time: /^\d{2}:\d{2}$/.test(s.time) ? s.time : '08:00',
+            pages: s.pages || '1',
+            estDuration: s.estDuration || '1h',
+          }))
+        );
+      }
+      if (Array.isArray(parsed.cast) && parsed.cast.length > 0) {
+        setCastRows(
+          parsed.cast.map((c) => ({
+            name: c.name || '',
+            role: c.role || '',
+            callTime: /^\d{2}:\d{2}$/.test(c.callTime) ? c.callTime : '07:00',
+          }))
+        );
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setAiParsing(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -157,24 +263,45 @@ export default function CreateCallSheetModal({
 
       const createdSheet = await res.json();
 
-      // Save any filled cast members linked to this call sheet
-      const validCast = castRows.filter((c) => c.name.trim() && c.role.trim());
+      // Save any filled cast members + optional copied cast/crew from previous day
+      const validCast = castRows
+        .filter((c) => c.name.trim() && c.role.trim())
+        .map((c) => ({
+          name: c.name.trim(),
+          type: 'cast',
+          role: c.role.trim(),
+          department: 'Cast',
+          callTime: formatTime12h(c.callTime),
+          status: 'Confirmed',
+          callSheetId: createdSheet._id,
+        }));
+
+      const copiedMembers = copyPreviousTeam
+        ? [...previousCast, ...previousCrew].map((m) => ({
+            name: m.name,
+            type: m.type,
+            role: m.role,
+            department: m.department || (m.type === 'cast' ? 'Cast' : 'Production'),
+            callTime: m.callTime,
+            status: 'Confirmed',
+            callSheetId: createdSheet._id,
+          }))
+        : [];
+
+      const membersToCreate = [...copiedMembers, ...validCast];
+
       await Promise.all(
-        validCast.map((c) =>
-          fetch('/api/cast-crew', {
+        membersToCreate.map(async (payload) => {
+          const castRes = await fetch('/api/cast-crew', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              name: c.name.trim(),
-              type: 'cast',
-              role: c.role.trim(),
-              department: 'Cast',
-              callTime: formatTime12h(c.callTime),
-              status: 'Confirmed',
-              callSheetId: createdSheet._id,
-            }),
-          })
-        )
+            body: JSON.stringify(payload),
+          });
+          if (!castRes.ok) {
+            const body = await castRes.json().catch(() => ({}));
+            throw new Error(body.error || 'Failed to save cast/crew member');
+          }
+        })
       );
 
       onCreated(createdSheet);
@@ -237,6 +364,32 @@ export default function CreateCallSheetModal({
               {error}
             </div>
           )}
+
+          {/* AI Helper: Paste Scene List */}
+          <div className="rounded-2xl border border-slate-200/90 bg-[#fafafa] p-3.5">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#141414]">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>AI Helper — Paste Scene List</span>
+              </div>
+              <button
+                type="button"
+                disabled={!aiText.trim() || aiParsing}
+                onClick={handleAiFill}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#141414] px-3 py-1 text-[11px] font-medium text-white transition-colors hover:bg-[#262626] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Sparkles className="h-3 w-3" />
+                <span>{aiParsing ? 'Parsing...' : 'Auto-Fill Sheet'}</span>
+              </button>
+            </div>
+            <textarea
+              rows={2}
+              value={aiText}
+              onChange={(e) => setAiText(e.target.value)}
+              placeholder="Paste plain text (e.g. Location: Kochi, Call 6:30am. Scene 12: Int. Cafe 8am. Arjun as Rahul 7am...)"
+              className="w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-[#141414] placeholder:text-slate-400 focus:border-[#141414] focus:outline-none"
+            />
+          </div>
 
           {/* Shoot Day Info */}
           <div className="space-y-3">
@@ -390,6 +543,22 @@ export default function CreateCallSheetModal({
 
           {/* Cast */}
           <div className="space-y-3">
+            {mode === 'new-day' &&
+              previousCast.length + previousCrew.length > 0 && (
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200/80 bg-[#fafafa] px-3.5 py-2.5 text-xs font-medium text-[#141414]">
+                  <input
+                    type="checkbox"
+                    checked={copyPreviousTeam}
+                    onChange={(e) => setCopyPreviousTeam(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded accent-[#141414]"
+                  />
+                  <span>
+                    Copy Cast &amp; Crew from Day {previousDayNumber} (
+                    {previousCast.length} cast, {previousCrew.length} crew)
+                  </span>
+                </label>
+              )}
+
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
                 Cast (Optional)

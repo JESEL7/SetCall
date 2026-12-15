@@ -16,10 +16,17 @@ function toMinutes(timeStr = '') {
   return hours * 60 + mins;
 }
 
-// GET /api/callsheets — List all call sheets (newest first)
-router.get('/', async (_req, res) => {
+// GET /api/callsheets — List all call sheets (optional ?productionTitle=... sorted by shootDay)
+router.get('/', async (req, res) => {
   try {
-    const sheets = await CallSheet.find().sort({ createdAt: -1 });
+    const filter = {};
+    if (req.query.productionTitle) {
+      filter.productionTitle = req.query.productionTitle;
+    }
+    const sort = req.query.productionTitle
+      ? { shootDay: 1, createdAt: 1 }
+      : { createdAt: -1 };
+    const sheets = await CallSheet.find(filter).sort(sort);
     res.json(sheets);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -75,6 +82,23 @@ router.get('/latest', async (_req, res) => {
   }
 });
 
+// GET /api/callsheets/production/:title/hydrated — All hydrated call sheets for a production sorted by shootDay
+router.get('/production/:title/hydrated', async (req, res) => {
+  try {
+    const productionTitle = decodeURIComponent(req.params.title);
+    const sheets = await CallSheet.find({ productionTitle })
+      .sort({ shootDay: 1, createdAt: 1 })
+      .lean();
+    if (sheets.length === 0) {
+      return res.status(404).json({ error: 'Production not found' });
+    }
+    const hydrated = await Promise.all(sheets.map(hydrateCallSheet));
+    res.json(hydrated);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/callsheets/:id — Single hydrated call sheet by ID
 router.get('/:id', async (req, res) => {
   try {
@@ -115,13 +139,35 @@ router.patch('/:id', async (req, res) => {
   }
 });
 
-// DELETE /api/callsheets/:id — Delete a call sheet
+// DELETE /api/callsheets/production/:title — Delete an entire production (all shoot days + linked cast/crew)
+router.delete('/production/:title', async (req, res) => {
+  try {
+    const productionTitle = decodeURIComponent(req.params.title);
+    const sheets = await CallSheet.find({ productionTitle }).select('_id').lean();
+    if (sheets.length === 0) {
+      return res.status(404).json({ error: 'Production not found' });
+    }
+    const sheetIds = sheets.map((s) => s._id);
+    await CastCrew.deleteMany({ callSheetId: { $in: sheetIds } });
+    await CallSheet.deleteMany({ _id: { $in: sheetIds } });
+    res.json({
+      deleted: true,
+      productionTitle,
+      deletedSheets: sheetIds.length,
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// DELETE /api/callsheets/:id — Delete a single call sheet and its linked cast/crew
 router.delete('/:id', async (req, res) => {
   try {
     const deleted = await CallSheet.findByIdAndDelete(req.params.id);
     if (!deleted) {
       return res.status(404).json({ error: 'Call sheet not found' });
     }
+    await CastCrew.deleteMany({ callSheetId: req.params.id });
     res.json({ deleted: true, id: req.params.id });
   } catch (err) {
     res.status(400).json({ error: err.message });

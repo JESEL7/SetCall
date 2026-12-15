@@ -33,7 +33,7 @@ const callSheetSchema = new mongoose.Schema(
     date: { type: String, required: true, trim: true },
     location: { type: String, required: true, trim: true },
     generalCallTime: { type: String, required: true, trim: true },
-    managerName: { type: String, default: 'Darsan P', trim: true },
+    managerName: { type: String, default: 'Jesel', trim: true },
     scenes: { type: [sceneSchema], default: [] },
     schedule: { type: [scheduleItemSchema], default: [] },
   },

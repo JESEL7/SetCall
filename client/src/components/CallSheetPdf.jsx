@@ -227,17 +227,13 @@ function getStatusStyle(status) {
   return styles.statusBadge;
 }
 
-export default function CallSheetPdf({ data }) {
+function CallSheetPage({ data }) {
   const scenes = data?.scenes || [];
   const schedule = data?.schedule || [];
   const cast = data?.cast || [];
   const crew = data?.crew || [];
 
   return (
-    <Document
-      title={`${data?.productionTitle || 'SetCall'} - Day ${data?.shootDay || 1} Call Sheet`}
-      author="SetCall"
-    >
       <Page size="A4" style={styles.page}>
         {/* Header Banner */}
         <View style={styles.headerBanner}>
@@ -270,7 +266,7 @@ export default function CallSheetPdf({ data }) {
             <View style={styles.metaRow}>
               <Text style={styles.metaLabel}>Manager</Text>
               <Text style={styles.metaValue}>
-                {data?.managerName || 'Darsan P'}
+                {data?.managerName || 'Jesel'}
               </Text>
             </View>
           </View>
@@ -465,7 +461,10 @@ export default function CallSheetPdf({ data }) {
 
         {/* Fixed Page Footer */}
         <View style={styles.footer} fixed>
-          <Text>SetCall · Confidential — For Production Use Only</Text>
+          <Text>
+            SetCall · {data?.productionTitle || 'Production'} (Day{' '}
+            {data?.shootDay || 1})
+          </Text>
           <Text
             render={({ pageNumber, totalPages }) =>
               `Page ${pageNumber} of ${totalPages}`
@@ -473,6 +472,22 @@ export default function CallSheetPdf({ data }) {
           />
         </View>
       </Page>
+  );
+}
+
+export default function CallSheetPdf({ data, sheets }) {
+  const list = Array.isArray(sheets) && sheets.length > 0 ? sheets : data ? [data] : [];
+  const first = list[0];
+  const title =
+    list.length > 1
+      ? `${first?.productionTitle || 'SetCall'} - All Call Sheets`
+      : `${first?.productionTitle || 'SetCall'} - Day ${first?.shootDay || 1} Call Sheet`;
+
+  return (
+    <Document title={title} author="SetCall">
+      {list.map((sheet, idx) => (
+        <CallSheetPage key={sheet?._id || idx} data={sheet} />
+      ))}
     </Document>
   );
 }
