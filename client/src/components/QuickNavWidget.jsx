@@ -1,23 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  Calendar,
   Compass,
   Home,
   LayoutDashboard,
   Moon,
   Sun,
-  Users,
 } from 'lucide-react';
 import { GroupIcon, TheaterMasksIcon } from './Icons';
 
 const SHORTCUT_PAGES = [
   { label: 'Home', to: '/', icon: Home },
   { label: 'Production Manager', to: '/manager', icon: LayoutDashboard },
-  { label: 'Cast & Crew', to: '/cast-crew', icon: Users },
   { label: 'Cast Portal', to: '/cast', icon: TheaterMasksIcon },
   { label: 'Crew Portal', to: '/crew', icon: GroupIcon },
-  { label: 'Complete Call Sheet', to: '/call-sheet', icon: Calendar },
 ];
 
 export default function QuickNavWidget() {

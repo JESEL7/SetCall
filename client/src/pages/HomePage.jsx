@@ -8,7 +8,7 @@ export default function HomePage() {
 
   return (
     <div className="relative flex min-h-screen flex-col">
-      <Navbar rightLabel="Film production, simplified." />
+      <Navbar />
 
       <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-5 py-12 sm:px-8 sm:py-16">
         {/* Hero */}
@@ -79,15 +79,6 @@ export default function HomePage() {
           </div>
         </div>
       </main>
-
-      {/* Footer */}
-      <footer className="relative z-10 pb-8 pt-4 text-center">
-        <p className="text-xs text-slate-500">
-          No sign-up. No passwords. Just your production.
-        </p>
-        <div className="mx-auto my-3 h-px w-8 bg-slate-300/80" />
-        <p className="text-[11px] font-medium text-slate-400">SetCall</p>
-      </footer>
     </div>
   );
 }

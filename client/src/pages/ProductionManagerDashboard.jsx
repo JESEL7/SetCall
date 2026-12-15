@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Calendar,
@@ -49,6 +49,28 @@ export default function ProductionManagerDashboard() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [daySwitcherOpen, setDaySwitcherOpen] = useState(false);
   const [pdfMenuOpen, setPdfMenuOpen] = useState(false);
+  const switcherRef = useRef(null);
+  const daySwitcherRef = useRef(null);
+  const pdfMenuRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (switcherRef.current && !switcherRef.current.contains(e.target)) {
+        setSwitcherOpen(false);
+      }
+      if (
+        daySwitcherRef.current &&
+        !daySwitcherRef.current.contains(e.target)
+      ) {
+        setDaySwitcherOpen(false);
+      }
+      if (pdfMenuRef.current && !pdfMenuRef.current.contains(e.target)) {
+        setPdfMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -345,7 +367,7 @@ export default function ProductionManagerDashboard() {
               <Menu className="h-5 w-5" />
             </button>
 
-            <div className="relative">
+            <div ref={switcherRef} className="relative">
               <button
                 type="button"
                 onClick={() => setSwitcherOpen((prev) => !prev)}
@@ -360,12 +382,7 @@ export default function ProductionManagerDashboard() {
               </button>
 
               {switcherOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setSwitcherOpen(false)}
-                  />
-                  <div className="animate-dropdown absolute left-0 top-full z-50 mt-2 w-72 origin-top overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl">
+                <div className="animate-dropdown absolute left-0 top-full z-50 mt-2 w-72 origin-top overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl">
                     <p className="px-3 py-1.5 text-[10.5px] font-semibold tracking-wider text-slate-400 uppercase">
                       Switch Production
                     </p>
@@ -448,13 +465,12 @@ export default function ProductionManagerDashboard() {
                       </button>
                     </div>
                   </div>
-                </>
               )}
             </div>
 
             {/* Shoot Day Switcher (View Older / Newer Days) */}
             {data && (
-              <div className="relative">
+              <div ref={daySwitcherRef} className="relative">
                 <button
                   type="button"
                   onClick={() => setDaySwitcherOpen((prev) => !prev)}
@@ -623,7 +639,7 @@ export default function ProductionManagerDashboard() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <div className="relative">
+                  <div ref={pdfMenuRef} className="relative">
                     <button
                       type="button"
                       disabled={downloadingPdf}

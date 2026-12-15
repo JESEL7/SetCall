@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -23,6 +23,21 @@ export default function MemberPortal({ type = 'cast' }) {
   const [selectedSheetId, setSelectedSheetId] = useState('');
   const [movieMenuOpen, setMovieMenuOpen] = useState(false);
   const [dayMenuOpen, setDayMenuOpen] = useState(false);
+  const movieMenuRef = useRef(null);
+  const dayMenuRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (movieMenuRef.current && !movieMenuRef.current.contains(e.target)) {
+        setMovieMenuOpen(false);
+      }
+      if (dayMenuRef.current && !dayMenuRef.current.contains(e.target)) {
+        setDayMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
   const [sheetsLoading, setSheetsLoading] = useState(true);
 
   const [members, setMembers] = useState([]);
@@ -184,7 +199,7 @@ export default function MemberPortal({ type = 'cast' }) {
 
                 {/* Movie & Shoot Day */}
                 <div className="mt-6 space-y-3.5">
-                  <div className="relative">
+                  <div ref={movieMenuRef} className="relative">
                     <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 uppercase">
                       <Clapperboard className="h-3 w-3" />
                       <span>Movie / Production</span>
@@ -246,7 +261,7 @@ export default function MemberPortal({ type = 'cast' }) {
                     )}
                   </div>
 
-                  <div className="relative">
+                  <div ref={dayMenuRef} className="relative">
                     <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 uppercase">
                       <Calendar className="h-3 w-3" />
                       <span>Shoot Day</span>

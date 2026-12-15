@@ -345,7 +345,8 @@ export default function AiAssistantDrawer({
                     </p>
                     <p className="text-[11px] font-medium text-slate-700">
                       {parsedPreview.scenes?.length || 0} scene(s) &middot;{' '}
-                      {parsedPreview.cast?.length || 0} cast member(s) detected
+                      {parsedPreview.cast?.length || 0} cast &middot;{' '}
+                      {parsedPreview.crew?.length || 0} crew detected
                     </p>
 
                     <button

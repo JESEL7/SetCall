@@ -37,6 +37,7 @@ export default function CreateCallSheetModal({
   previousCast = [],
   previousCrew = [],
 }) {
+  const [activeSection, setActiveSection] = useState('scenes');
   const [productionTitle, setProductionTitle] = useState(defaultProduction);
   const [shootDay, setShootDay] = useState(defaultShootDay);
   const [totalDays, setTotalDays] = useState(28);
@@ -55,6 +56,9 @@ export default function CreateCallSheetModal({
   const [castRows, setCastRows] = useState([
     { name: '', role: '', callTime: '07:00' },
   ]);
+  const [crewRows, setCrewRows] = useState([
+    { name: '', role: '', department: 'Camera', callTime: '06:30' },
+  ]);
   const [submitting, setSubmitting] = useState(false);
   const [copyPreviousTeam, setCopyPreviousTeam] = useState(false);
   const [aiText, setAiText] = useState('');
@@ -70,60 +74,56 @@ export default function CreateCallSheetModal({
     };
   }, [isOpen]);
 
+  const applyParsedFields = (parsed) => {
+    if (parsed.productionTitle) setProductionTitle(parsed.productionTitle);
+    if (parsed.date && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date)) {
+      setDate(parsed.date);
+    }
+    if (parsed.location) setLocation(parsed.location);
+    if (
+      parsed.generalCallTime &&
+      /^\d{2}:\d{2}$/.test(parsed.generalCallTime)
+    ) {
+      setGeneralCallTime(parsed.generalCallTime);
+    }
+    if (Array.isArray(parsed.scenes) && parsed.scenes.length > 0) {
+      setScenes(
+        parsed.scenes.map((s, idx) => ({
+          sceneNumber: s.sceneNumber || String(idx + 1),
+          description: s.description || '',
+          time: /^\d{2}:\d{2}$/.test(s.time) ? s.time : '08:00',
+          pages: s.pages || '1',
+          estDuration: s.estDuration || '1h',
+        }))
+      );
+    }
+    if (Array.isArray(parsed.cast) && parsed.cast.length > 0) {
+      setCastRows(
+        parsed.cast.map((c) => ({
+          name: c.name || '',
+          role: c.role || '',
+          callTime: /^\d{2}:\d{2}$/.test(c.callTime) ? c.callTime : '07:00',
+        }))
+      );
+    }
+    if (Array.isArray(parsed.crew) && parsed.crew.length > 0) {
+      setCrewRows(
+        parsed.crew.map((c) => ({
+          name: c.name || '',
+          role: c.role || '',
+          department: c.department || 'Production',
+          callTime: /^\d{2}:\d{2}$/.test(c.callTime) ? c.callTime : '06:30',
+        }))
+      );
+    }
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     setError('');
     setAiText('');
     setCopyPreviousTeam(false);
-    if (initialAiData) {
-      setProductionTitle(
-        initialAiData.productionTitle ||
-          (mode === 'new-film' ? '' : defaultProduction)
-      );
-      setShootDay(mode === 'new-film' ? 1 : defaultShootDay);
-      if (
-        initialAiData.date &&
-        /^\d{4}-\d{2}-\d{2}$/.test(initialAiData.date)
-      ) {
-        setDate(initialAiData.date);
-      }
-      setLocation(initialAiData.location || '');
-      setGeneralCallTime(
-        initialAiData.generalCallTime &&
-          /^\d{2}:\d{2}$/.test(initialAiData.generalCallTime)
-          ? initialAiData.generalCallTime
-          : '06:30'
-      );
-      setScenes(
-        Array.isArray(initialAiData.scenes) && initialAiData.scenes.length > 0
-          ? initialAiData.scenes.map((s, idx) => ({
-              sceneNumber: s.sceneNumber || String(idx + 1),
-              description: s.description || '',
-              time: /^\d{2}:\d{2}$/.test(s.time) ? s.time : '08:00',
-              pages: s.pages || '1',
-              estDuration: s.estDuration || '1h',
-            }))
-          : [
-              {
-                sceneNumber: '1',
-                description: '',
-                time: '08:00',
-                pages: '1',
-                estDuration: '1h',
-              },
-            ]
-      );
-      setCastRows(
-        Array.isArray(initialAiData.cast) && initialAiData.cast.length > 0
-          ? initialAiData.cast.map((c) => ({
-              name: c.name || '',
-              role: c.role || '',
-              callTime: /^\d{2}:\d{2}$/.test(c.callTime) ? c.callTime : '07:00',
-            }))
-          : [{ name: '', role: '', callTime: '07:00' }]
-      );
-      return;
-    }
+    setActiveSection('scenes');
     setProductionTitle(mode === 'new-film' ? '' : defaultProduction);
     setShootDay(mode === 'new-film' ? 1 : defaultShootDay);
     setLocation('');
@@ -138,6 +138,13 @@ export default function CreateCallSheetModal({
       },
     ]);
     setCastRows([{ name: '', role: '', callTime: '07:00' }]);
+    setCrewRows([
+      { name: '', role: '', department: 'Camera', callTime: '06:30' },
+    ]);
+
+    if (initialAiData) {
+      applyParsedFields(initialAiData);
+    }
   }, [isOpen, mode, defaultProduction, defaultShootDay, initialAiData]);
 
   if (!isOpen) return null;
@@ -179,6 +186,23 @@ export default function CreateCallSheetModal({
     );
   };
 
+  const addCrewRow = () => {
+    setCrewRows((prev) => [
+      ...prev,
+      { name: '', role: '', department: 'Production', callTime: '06:30' },
+    ]);
+  };
+
+  const removeCrewRow = (idx) => {
+    setCrewRows((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const updateCrewRow = (idx, field, value) => {
+    setCrewRows((prev) =>
+      prev.map((c, i) => (i === idx ? { ...c, [field]: value } : c))
+    );
+  };
+
   const handleAiFill = async () => {
     if (!aiText.trim() || aiParsing) return;
     setError('');
@@ -199,38 +223,7 @@ export default function CreateCallSheetModal({
         );
       }
       if (!res.ok) throw new Error(parsed.error || 'AI parsing failed');
-
-      if (parsed.productionTitle) setProductionTitle(parsed.productionTitle);
-      if (parsed.date && /^\d{4}-\d{2}-\d{2}$/.test(parsed.date)) {
-        setDate(parsed.date);
-      }
-      if (parsed.location) setLocation(parsed.location);
-      if (
-        parsed.generalCallTime &&
-        /^\d{2}:\d{2}$/.test(parsed.generalCallTime)
-      ) {
-        setGeneralCallTime(parsed.generalCallTime);
-      }
-      if (Array.isArray(parsed.scenes) && parsed.scenes.length > 0) {
-        setScenes(
-          parsed.scenes.map((s, idx) => ({
-            sceneNumber: s.sceneNumber || String(idx + 1),
-            description: s.description || '',
-            time: /^\d{2}:\d{2}$/.test(s.time) ? s.time : '08:00',
-            pages: s.pages || '1',
-            estDuration: s.estDuration || '1h',
-          }))
-        );
-      }
-      if (Array.isArray(parsed.cast) && parsed.cast.length > 0) {
-        setCastRows(
-          parsed.cast.map((c) => ({
-            name: c.name || '',
-            role: c.role || '',
-            callTime: /^\d{2}:\d{2}$/.test(c.callTime) ? c.callTime : '07:00',
-          }))
-        );
-      }
+      applyParsedFields(parsed);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -242,7 +235,12 @@ export default function CreateCallSheetModal({
     e.preventDefault();
     setError('');
 
-    if (!productionTitle.trim() || !location.trim() || !date || !generalCallTime) {
+    if (
+      !productionTitle.trim() ||
+      !location.trim() ||
+      !date ||
+      !generalCallTime
+    ) {
       setError(
         'Please enter production title, date, location, and general call time.'
       );
@@ -310,6 +308,18 @@ export default function CreateCallSheetModal({
           callSheetId: createdSheet._id,
         }));
 
+      const validCrew = crewRows
+        .filter((c) => c.name.trim() && c.role.trim())
+        .map((c) => ({
+          name: c.name.trim(),
+          type: 'crew',
+          role: c.role.trim(),
+          department: c.department.trim() || 'Production',
+          callTime: formatTime12h(c.callTime),
+          status: 'Confirmed',
+          callSheetId: createdSheet._id,
+        }));
+
       const copiedMembers = copyPreviousTeam
         ? [...previousCast, ...previousCrew].map((m) => ({
             name: m.name,
@@ -324,7 +334,7 @@ export default function CreateCallSheetModal({
         : [];
 
       await Promise.all(
-        [...copiedMembers, ...validCast].map(async (payload) => {
+        [...copiedMembers, ...validCast, ...validCrew].map(async (payload) => {
           const castRes = await fetch('/api/cast-crew', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -375,8 +385,8 @@ export default function CreateCallSheetModal({
                 </span>
               </div>
               <p className="text-xs text-slate-500">
-                Enter shoot day details on the left and scenes &amp; cast on the
-                right.
+                Enter shoot day details on the left and switch between Scenes,
+                Cast, and Crew on the right.
               </p>
             </div>
           </div>
@@ -427,7 +437,7 @@ export default function CreateCallSheetModal({
                   rows={2}
                   value={aiText}
                   onChange={(e) => setAiText(e.target.value)}
-                  placeholder="Paste plain text (location, call time, scenes, cast)..."
+                  placeholder="Paste plain text (location, call time, scenes, cast, crew)..."
                   className="w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-[#141414] placeholder:text-slate-400 focus:border-[#141414] focus:outline-none"
                 />
               </div>
@@ -522,29 +532,101 @@ export default function CreateCallSheetModal({
               </div>
             </div>
 
-            {/* RIGHT COLUMN: Scenes + Cast */}
-            <div className="space-y-5 lg:col-span-7 lg:border-l lg:border-slate-100 lg:pl-6">
-              {/* Scenes */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+            {/* RIGHT COLUMN: Tabbed Workspace for Scenes / Cast / Crew */}
+            <div className="flex flex-col lg:col-span-7 lg:border-l lg:border-slate-100 lg:pl-6">
+              {mode === 'new-day' &&
+                previousCast.length + previousCrew.length > 0 && (
+                  <label className="mb-3.5 flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200/80 bg-[#fafafa] px-3.5 py-2 text-xs font-medium text-[#141414]">
+                    <input
+                      type="checkbox"
+                      checked={copyPreviousTeam}
+                      onChange={(e) => setCopyPreviousTeam(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded accent-[#141414]"
+                    />
+                    <span>
+                      Copy Cast &amp; Crew from Day {previousDayNumber} (
+                      {previousCast.length} cast, {previousCrew.length} crew)
+                    </span>
+                  </label>
+                )}
+
+              {/* Pill Tabs + Add Button */}
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex items-center rounded-full bg-[#f1f3f5] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('scenes')}
+                    className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      activeSection === 'scenes'
+                        ? 'bg-[#141414] text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-[#141414]'
+                    }`}
+                  >
                     Scenes ({scenes.length})
-                  </h3>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('cast')}
+                    className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      activeSection === 'cast'
+                        ? 'bg-[#141414] text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-[#141414]'
+                    }`}
+                  >
+                    Cast ({castRows.filter((c) => c.name.trim()).length || castRows.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('crew')}
+                    className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                      activeSection === 'crew'
+                        ? 'bg-[#141414] text-white shadow-2xs'
+                        : 'text-slate-600 hover:text-[#141414]'
+                    }`}
+                  >
+                    Crew ({crewRows.filter((c) => c.name.trim()).length || crewRows.length})
+                  </button>
+                </div>
+
+                {activeSection === 'scenes' && (
                   <button
                     type="button"
                     onClick={addScene}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#f3f4f6] px-3 py-1 text-xs font-medium text-[#141414] hover:bg-slate-200"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#f3f4f6] px-3 py-1.5 text-xs font-medium text-[#141414] hover:bg-slate-200"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Add Scene</span>
                   </button>
-                </div>
+                )}
+                {activeSection === 'cast' && (
+                  <button
+                    type="button"
+                    onClick={addCastRow}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#f3f4f6] px-3 py-1.5 text-xs font-medium text-[#141414] hover:bg-slate-200"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Add Cast</span>
+                  </button>
+                )}
+                {activeSection === 'crew' && (
+                  <button
+                    type="button"
+                    onClick={addCrewRow}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#f3f4f6] px-3 py-1.5 text-xs font-medium text-[#141414] hover:bg-slate-200"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Add Crew</span>
+                  </button>
+                )}
+              </div>
 
-                <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
-                  {scenes.map((scene, idx) => (
+              {/* Tab Content */}
+              <div className="max-h-[380px] flex-1 space-y-2.5 overflow-y-auto pr-1">
+                {activeSection === 'scenes' &&
+                  scenes.map((scene, idx) => (
                     <div
                       key={idx}
-                      className="grid grid-cols-12 items-center gap-2 rounded-xl border border-slate-200/80 bg-[#fafafa] p-2"
+                      className="grid grid-cols-12 items-center gap-2 rounded-xl border border-slate-200/80 bg-[#fafafa] p-2.5"
                     >
                       <input
                         type="text"
@@ -583,46 +665,12 @@ export default function CreateCallSheetModal({
                       </button>
                     </div>
                   ))}
-                </div>
-              </div>
 
-              {/* Cast */}
-              <div className="space-y-2.5">
-                {mode === 'new-day' &&
-                  previousCast.length + previousCrew.length > 0 && (
-                    <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200/80 bg-[#fafafa] px-3.5 py-2 text-xs font-medium text-[#141414]">
-                      <input
-                        type="checkbox"
-                        checked={copyPreviousTeam}
-                        onChange={(e) => setCopyPreviousTeam(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded accent-[#141414]"
-                      />
-                      <span>
-                        Copy Cast &amp; Crew from Day {previousDayNumber} (
-                        {previousCast.length} cast, {previousCrew.length} crew)
-                      </span>
-                    </label>
-                  )}
-
-                <div className="flex items-center justify-between">
-                  <h3 className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                    Cast ({castRows.length})
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={addCastRow}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#f3f4f6] px-3 py-1 text-xs font-medium text-[#141414] hover:bg-slate-200"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>Add Cast</span>
-                  </button>
-                </div>
-
-                <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
-                  {castRows.map((cast, idx) => (
+                {activeSection === 'cast' &&
+                  castRows.map((cast, idx) => (
                     <div
                       key={idx}
-                      className="grid grid-cols-12 items-center gap-2 rounded-xl border border-slate-200/80 bg-[#fafafa] p-2"
+                      className="grid grid-cols-12 items-center gap-2 rounded-xl border border-slate-200/80 bg-[#fafafa] p-2.5"
                     >
                       <input
                         type="text"
@@ -661,7 +709,59 @@ export default function CreateCallSheetModal({
                       </button>
                     </div>
                   ))}
-                </div>
+
+                {activeSection === 'crew' &&
+                  crewRows.map((crew, idx) => (
+                    <div
+                      key={idx}
+                      className="grid grid-cols-12 items-center gap-2 rounded-xl border border-slate-200/80 bg-[#fafafa] p-2.5"
+                    >
+                      <input
+                        type="text"
+                        placeholder="Crew name"
+                        value={crew.name}
+                        onChange={(e) =>
+                          updateCrewRow(idx, 'name', e.target.value)
+                        }
+                        className="col-span-3 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-[#141414] focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Role (e.g. Gaffer)"
+                        value={crew.role}
+                        onChange={(e) =>
+                          updateCrewRow(idx, 'role', e.target.value)
+                        }
+                        className="col-span-3 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-[#141414] focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Dept (e.g. Lighting)"
+                        value={crew.department}
+                        onChange={(e) =>
+                          updateCrewRow(idx, 'department', e.target.value)
+                        }
+                        className="col-span-2 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs focus:border-[#141414] focus:outline-none"
+                      />
+                      <input
+                        type="time"
+                        value={crew.callTime}
+                        onChange={(e) =>
+                          updateCrewRow(idx, 'callTime', e.target.value)
+                        }
+                        className="col-span-3 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs focus:border-[#141414] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeCrewRow(idx)}
+                        disabled={crewRows.length === 1}
+                        className="col-span-1 flex cursor-pointer justify-center text-slate-400 hover:text-rose-600 disabled:opacity-30"
+                        aria-label="Remove crew"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
               </div>
             </div>
           </div>
