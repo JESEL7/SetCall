@@ -1,3 +1,6 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -6,7 +9,10 @@ import callSheetRoutes from './routes/callSheetRoutes.js';
 import castCrewRoutes from './routes/castCrewRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
 
-dotenv.config();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+dotenv.config({ path: path.resolve(__dirname, '.env') });
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -81,6 +87,18 @@ app.use('/api/callsheets', callSheetRoutes);
 app.use('/api/cast-crew', castCrewRoutes);
 app.use('/api/ai', aiRoutes);
 
+// Serve built React frontend in production (e.g., Render)
+const clientDistPath = path.resolve(__dirname, '../client/dist');
+if (fs.existsSync(clientDistPath)) {
+  app.use(express.static(clientDistPath));
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api')) {
+      return next();
+    }
+    return res.sendFile(path.join(clientDistPath, 'index.html'));
+  });
+}
+
 const startServer = async () => {
   if (!process.env.MONGO_URI) {
     console.warn('Warning: MONGO_URI is not set in server/.env');
@@ -97,8 +115,6 @@ const startServer = async () => {
   });
 };
 
-if (!process.env.VERCEL) {
-  startServer();
-}
+startServer();
 
 export default app;
