@@ -25,12 +25,33 @@ router.get('/', async (req, res) => {
   }
 });
 
-// GET /api/cast-crew/:id — Get single member details
+function toMinutes(timeStr = '') {
+  const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!match) return Number.MAX_SAFE_INTEGER;
+  let hours = parseInt(match[1], 10);
+  const mins = parseInt(match[2], 10);
+  const period = match[3]?.toUpperCase();
+  if (period === 'PM' && hours !== 12) hours += 12;
+  if (period === 'AM' && hours === 12) hours = 0;
+  return hours * 60 + mins;
+}
+
+// GET /api/cast-crew/:id — Get single member details with time-sorted call sheet
 router.get('/:id', async (req, res) => {
   try {
-    const member = await CastCrew.findById(req.params.id).populate('callSheetId');
+    const member = await CastCrew.findById(req.params.id)
+      .populate('callSheetId')
+      .lean();
     if (!member) {
       return res.status(404).json({ error: 'Cast/Crew member not found' });
+    }
+    if (member.callSheetId) {
+      member.callSheetId.scenes = [...(member.callSheetId.scenes || [])].sort(
+        (a, b) => toMinutes(a.time) - toMinutes(b.time)
+      );
+      member.callSheetId.schedule = [
+        ...(member.callSheetId.schedule || []),
+      ].sort((a, b) => toMinutes(a.time) - toMinutes(b.time));
     }
     res.json(member);
   } catch (err) {

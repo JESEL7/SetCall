@@ -44,7 +44,7 @@ export default function Navbar({ rightLabel, rightLabelUppercase = false }) {
 
       {/* Mobile dropdown menu */}
       {menuOpen && (
-        <nav className="border-t border-slate-200/70 bg-white px-5 py-3 sm:hidden">
+        <nav className="animate-dropdown border-t border-slate-200/70 bg-white px-5 py-3 sm:hidden">
           <ul className="flex flex-col gap-2 text-sm font-medium text-slate-700">
             <li>
               <Link

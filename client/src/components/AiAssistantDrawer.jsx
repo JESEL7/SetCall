@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { FileText, MessageSquare, Send, Sparkles, X } from 'lucide-react';
+import { SkeletonBox } from './Skeleton';
 
 const QUICK_PROMPTS = [
   "Summarize today's shoot",
@@ -94,7 +95,13 @@ export default function AiAssistantDrawer({
           callSheetId,
         }),
       });
-      const data = await res.json();
+      const raw = await res.text();
+      let data = {};
+      try {
+        data = raw ? JSON.parse(raw) : {};
+      } catch {
+        throw new Error('Server returned an invalid response. Is the backend running?');
+      }
       if (!res.ok) throw new Error(data.error || 'AI request failed');
 
       setMessages((prev) => [
@@ -123,7 +130,13 @@ export default function AiAssistantDrawer({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: sceneText }),
       });
-      const data = await res.json();
+      const raw = await res.text();
+      let data = {};
+      try {
+        data = raw ? JSON.parse(raw) : {};
+      } catch {
+        throw new Error('Server returned an invalid response. Is the backend running?');
+      }
       if (!res.ok) throw new Error(data.error || 'AI parsing failed');
       setParsedPreview(data);
     } catch (err) {
@@ -227,8 +240,9 @@ export default function AiAssistantDrawer({
                 ))}
                 {chatLoading && (
                   <div className="flex justify-start">
-                    <div className="rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2 text-xs text-slate-400">
-                      Thinking...
+                    <div className="w-48 space-y-2 rounded-2xl border border-slate-200/80 bg-white p-3.5">
+                      <SkeletonBox className="h-2.5 w-5/6 rounded-md" />
+                      <SkeletonBox className="h-2.5 w-2/3 rounded-md" />
                     </div>
                   </div>
                 )}
@@ -304,6 +318,14 @@ export default function AiAssistantDrawer({
                   <Sparkles className="h-3.5 w-3.5" />
                   <span>{parsing ? 'Parsing...' : 'Parse Scene List'}</span>
                 </button>
+
+                {parsing && (
+                  <div className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3">
+                    <SkeletonBox className="h-3.5 w-36 rounded-md" />
+                    <SkeletonBox className="h-2.5 w-48 rounded-md" />
+                    <SkeletonBox className="h-8 w-full rounded-full" />
+                  </div>
+                )}
 
                 {parseError && (
                   <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-700">

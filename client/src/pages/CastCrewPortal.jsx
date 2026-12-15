@@ -1,18 +1,16 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import Navbar from '../components/Navbar';
-import BackgroundWatermark from '../components/BackgroundWatermark';
 import { GroupIcon, TheaterMasksIcon } from '../components/Icons';
 
 export default function CastCrewPortal() {
   const navigate = useNavigate();
 
   return (
-    <div className="relative flex min-h-screen flex-col bg-[#f8f9fb]">
-      <BackgroundWatermark showFilmstrip />
+    <div className="relative flex min-h-screen flex-col">
       <Navbar rightLabel="CAST & CREW PORTAL" rightLabelUppercase />
 
-      <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-5 py-12 sm:px-8 sm:py-16">
+      <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col items-center justify-center px-5 py-12 sm:px-8 lg:px-10 sm:py-16">
         {/* Hero */}
         <div className="mb-10 text-center sm:mb-12">
           <h1 className="text-[32px] font-bold tracking-tight text-[#141414] sm:text-[42px] sm:leading-tight">
@@ -27,9 +25,9 @@ export default function CastCrewPortal() {
         </div>
 
         {/* Role Cards */}
-        <div className="grid w-full max-w-3xl grid-cols-1 gap-5 md:grid-cols-2 md:gap-6">
+        <div className="grid w-full max-w-5xl grid-cols-1 gap-5 md:grid-cols-2 md:gap-7">
           {/* Cast Card */}
-          <div className="flex flex-col items-center rounded-[24px] border border-slate-200/70 bg-white p-6 text-center shadow-[0_6px_28px_rgba(15,23,42,0.04)] transition-shadow hover:shadow-[0_10px_34px_rgba(15,23,42,0.07)] sm:p-8">
+          <div className="animate-card stagger-1 flex flex-col items-center rounded-[24px] border border-slate-200/70 bg-white p-6 text-center shadow-[0_6px_28px_rgba(15,23,42,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_34px_rgba(15,23,42,0.08)] sm:p-8">
             <div className="flex w-full items-center gap-4 text-left md:flex-col md:items-center md:gap-3 md:text-center">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#f3f4f6] text-[#141414] sm:h-14 sm:w-14">
                 <TheaterMasksIcon className="h-6 w-6 sm:h-7 sm:w-7" />
@@ -55,7 +53,7 @@ export default function CastCrewPortal() {
           </div>
 
           {/* Crew Card */}
-          <div className="flex flex-col items-center rounded-[24px] border border-slate-200/70 bg-white p-6 text-center shadow-[0_6px_28px_rgba(15,23,42,0.04)] transition-shadow hover:shadow-[0_10px_34px_rgba(15,23,42,0.07)] sm:p-8">
+          <div className="animate-card stagger-2 flex flex-col items-center rounded-[24px] border border-slate-200/70 bg-white p-6 text-center shadow-[0_6px_28px_rgba(15,23,42,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_34px_rgba(15,23,42,0.08)] sm:p-8">
             <div className="flex w-full items-center gap-4 text-left md:flex-col md:items-center md:gap-3 md:text-center">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#f3f4f6] text-[#141414] sm:h-14 sm:w-14">
                 <GroupIcon className="h-6 w-6 sm:h-7 sm:w-7" />

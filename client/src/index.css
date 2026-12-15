@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   body {
@@ -6,7 +7,176 @@
       sans-serif;
     background-color: #f8f9fb;
     color: #141414;
+    transition: background-color 200ms ease, color 200ms ease;
   }
+
+  html.dark body {
+    background-color: #0b0c0e;
+    color: #f4f4f5;
+  }
+}
+
+/* Monochrome Dark Mode: Light surfaces -> Dark, Black accents -> White */
+html.dark .bg-\[\#f8f9fb\],
+html.dark .bg-\[\#f6f7f9\] {
+  background-color: #0b0c0e !important;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/80 {
+  background-color: #16171b !important;
+}
+
+html.dark .bg-\[\#fafafa\],
+html.dark .bg-\[\#f3f4f6\],
+html.dark .bg-\[\#f1f3f5\],
+html.dark .bg-\[\#eef0f3\],
+html.dark .bg-\[\#eaecf0\] {
+  background-color: #22242a !important;
+}
+
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/70:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-100\/80:hover,
+html.dark .hover\:bg-\[\#dfe2e8\]:hover {
+  background-color: #2c2f36 !important;
+}
+
+/* Invert black primary buttons, active pills, and dots -> crisp white with dark text */
+html.dark .bg-\[\#141414\],
+html.dark .bg-\[\#1c1c1e\] {
+  background-color: #ffffff !important;
+  color: #141414 !important;
+}
+
+html.dark .bg-\[\#141414\]:hover,
+html.dark .hover\:bg-\[\#262626\]:hover {
+  background-color: #e4e4e7 !important;
+}
+
+html.dark .bg-\[\#141414\] .text-white,
+html.dark .bg-\[\#141414\] .text-slate-200,
+html.dark .bg-\[\#141414\] .text-slate-300,
+html.dark .bg-\[\#1c1c1e\] .text-white {
+  color: #141414 !important;
+}
+
+html.dark .text-\[\#141414\] {
+  color: #f4f4f5 !important;
+}
+
+html.dark .text-slate-700,
+html.dark .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark .border-slate-200\/70,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/90,
+html.dark .border-slate-200,
+html.dark .border-slate-100,
+html.dark .border-\[\#141414\] {
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+html.dark .ring-white {
+  --tw-ring-color: #16171b !important;
+}
+
+html.dark .divide-slate-100 > :not(:last-child),
+html.dark .divide-slate-200\/80 > :not(:last-child) {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-page {
+  animation: pageEnter 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-card {
+  animation: cardIn 440ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.stagger-1 {
+  animation-delay: 50ms;
+}
+.stagger-2 {
+  animation-delay: 110ms;
+}
+.stagger-3 {
+  animation-delay: 170ms;
+}
+.stagger-4 {
+  animation-delay: 230ms;
+}
+.stagger-5 {
+  animation-delay: 290ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-page,
+  .animate-card,
+  .animate-dropdown,
+  .animate-modal {
+    animation: none !important;
+  }
+}
+
+@keyframes dropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-dropdown {
+  animation: dropdownIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-modal {
+  animation: modalIn 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* Subtle custom scrollbar for the cast selection list */

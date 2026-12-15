@@ -1,15 +1,13 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import Navbar from '../components/Navbar';
-import BackgroundWatermark from '../components/BackgroundWatermark';
 import { ClapperboardIcon, GroupIcon } from '../components/Icons';
 
 export default function HomePage() {
   const navigate = useNavigate();
 
   return (
-    <div className="relative flex min-h-screen flex-col bg-[#f8f9fb]">
-      <BackgroundWatermark />
+    <div className="relative flex min-h-screen flex-col">
       <Navbar rightLabel="Film production, simplified." />
 
       <main className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-5 py-12 sm:px-8 sm:py-16">
@@ -29,7 +27,7 @@ export default function HomePage() {
         {/* Role Cards */}
         <div className="grid w-full max-w-4xl grid-cols-1 gap-5 md:grid-cols-2 md:gap-6">
           {/* Production Manager Card */}
-          <div className="flex flex-col justify-between rounded-[24px] border border-slate-200/70 bg-white p-6 shadow-[0_6px_28px_rgba(15,23,42,0.04)] transition-shadow hover:shadow-[0_10px_34px_rgba(15,23,42,0.07)] sm:p-7">
+          <div className="animate-card stagger-1 flex flex-col justify-between rounded-[24px] border border-slate-200/70 bg-white p-6 shadow-[0_6px_28px_rgba(15,23,42,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_34px_rgba(15,23,42,0.08)] sm:p-7">
             <div className="flex items-start gap-4">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#f3f4f6] text-[#141414] sm:h-14 sm:w-14">
                 <ClapperboardIcon className="h-6 w-6 sm:h-7 sm:w-7" />
@@ -55,7 +53,7 @@ export default function HomePage() {
           </div>
 
           {/* Cast & Crew Card */}
-          <div className="flex flex-col justify-between rounded-[24px] border border-slate-200/70 bg-white p-6 shadow-[0_6px_28px_rgba(15,23,42,0.04)] transition-shadow hover:shadow-[0_10px_34px_rgba(15,23,42,0.07)] sm:p-7">
+          <div className="animate-card stagger-2 flex flex-col justify-between rounded-[24px] border border-slate-200/70 bg-white p-6 shadow-[0_6px_28px_rgba(15,23,42,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_34px_rgba(15,23,42,0.08)] sm:p-7">
             <div className="flex items-start gap-4">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#f3f4f6] text-[#141414] sm:h-14 sm:w-14">
                 <GroupIcon className="h-6 w-6 sm:h-7 sm:w-7" />

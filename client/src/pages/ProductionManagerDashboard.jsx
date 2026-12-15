@@ -11,7 +11,6 @@ import {
   Pencil,
   Plus,
   Search,
-  Share2,
   Trash2,
   User,
   X,
@@ -27,6 +26,8 @@ import EditCallSheetModal from '../components/EditCallSheetModal';
 import CallSheetPdf from '../components/CallSheetPdf';
 import AiAssistantDrawer from '../components/AiAssistantDrawer';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
+import CountUp from '../components/CountUp';
+import { DashboardSkeleton } from '../components/Skeleton';
 
 const AVATAR_PALETTE = [
   'bg-amber-100 text-amber-900',
@@ -53,7 +54,6 @@ export default function ProductionManagerDashboard() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('cast');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedIds, setSelectedIds] = useState({});
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [createMode, setCreateMode] = useState('new-day');
@@ -63,18 +63,33 @@ export default function ProductionManagerDashboard() {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [toast, setToast] = useState('');
 
-  const loadCallSheets = async (targetId = null) => {
+  const ACTIVE_SHEET_KEY = 'setcall-active-sheet-id';
+
+  const loadCallSheets = async (targetId = undefined) => {
     setLoading(true);
     setError('');
     try {
       const listRes = await fetch('/api/callsheets');
       const list = listRes.ok ? await listRes.json() : [];
-      setAllSheets(Array.isArray(list) ? list : []);
+      const sheetsList = Array.isArray(list) ? list : [];
+      setAllSheets(sheetsList);
 
-      const endpoint = targetId
-        ? `/api/callsheets/${targetId}`
-        : '/api/callsheets/latest';
-      const res = await fetch(endpoint);
+      const resolvedId =
+        targetId !== undefined
+          ? targetId
+          : sessionStorage.getItem(ACTIVE_SHEET_KEY);
+
+      const existsInList =
+        resolvedId && sheetsList.some((s) => s._id === resolvedId);
+
+      if (!existsInList) {
+        sessionStorage.removeItem(ACTIVE_SHEET_KEY);
+        setData(null);
+        return;
+      }
+
+      sessionStorage.setItem(ACTIVE_SHEET_KEY, resolvedId);
+      const res = await fetch(`/api/callsheets/${resolvedId}`);
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.error || 'Failed to load call sheet');
@@ -97,21 +112,40 @@ export default function ProductionManagerDashboard() {
     setTimeout(() => setToast(''), 2600);
   };
 
-  const confirmDeleteCallSheet = async () => {
+  const confirmDeleteAction = async () => {
     if (!deleteTarget || deletingSheet) return;
     setDeletingSheet(true);
     try {
-      const res = await fetch(`/api/callsheets/${deleteTarget._id}`, {
-        method: 'DELETE',
-      });
-      if (!res.ok) throw new Error('Delete failed');
-      const deletedId = deleteTarget._id;
-      setDeleteTarget(null);
-      setSwitcherOpen(false);
-      await loadCallSheets(deletedId === data?._id ? null : data?._id);
-      showToast('Call sheet deleted');
+      if (deleteTarget.kind === 'production') {
+        const res = await fetch(
+          `/api/callsheets/production/${encodeURIComponent(deleteTarget.title)}`,
+          { method: 'DELETE' }
+        );
+        if (!res.ok) throw new Error('Delete failed');
+        const wasActive = deleteTarget.title === data?.productionTitle;
+        setDeleteTarget(null);
+        setSwitcherOpen(false);
+        if (wasActive) {
+          sessionStorage.removeItem(ACTIVE_SHEET_KEY);
+          setData(null);
+        }
+        await loadCallSheets(wasActive ? null : data?._id);
+        showToast(`Deleted "${deleteTarget.title}"`);
+      } else {
+        const sheet = deleteTarget.sheet;
+        const res = await fetch(`/api/callsheets/${sheet._id}`, {
+          method: 'DELETE',
+        });
+        if (!res.ok) throw new Error('Delete failed');
+        setDeleteTarget(null);
+        setSwitcherOpen(false);
+        const wasActive = sheet._id === data?._id;
+        if (wasActive) sessionStorage.removeItem(ACTIVE_SHEET_KEY);
+        await loadCallSheets(wasActive ? null : data?._id);
+        showToast('Call sheet deleted');
+      }
     } catch {
-      showToast('Could not delete call sheet');
+      showToast('Could not complete delete');
     } finally {
       setDeletingSheet(false);
     }
@@ -222,21 +256,6 @@ export default function ProductionManagerDashboard() {
     );
   }, [people, searchQuery]);
 
-  const toggleSelectAll = () => {
-    const allSelected =
-      filteredPeople.length > 0 &&
-      filteredPeople.every((p) => selectedIds[p._id]);
-    const next = { ...selectedIds };
-    filteredPeople.forEach((p) => {
-      next[p._id] = !allSelected;
-    });
-    setSelectedIds(next);
-  };
-
-  const toggleSelectOne = (id) => {
-    setSelectedIds((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
   const managerName = data?.managerName || 'Jesel';
   const managerFirst = managerName.split(' ')[0];
   const managerInitials = managerName
@@ -284,12 +303,8 @@ export default function ProductionManagerDashboard() {
     </div>
   );
 
-  const allChecked =
-    filteredPeople.length > 0 &&
-    filteredPeople.every((p) => selectedIds[p._id]);
-
   return (
-    <div className="flex min-h-screen bg-[#f6f7f9] text-[#141414]">
+    <div className="flex min-h-screen bg-transparent text-[#141414]">
       {/* Desktop Sidebar */}
       <aside className="hidden w-56 shrink-0 border-r border-slate-200/80 bg-white lg:block">
         <SidebarContent />
@@ -336,8 +351,12 @@ export default function ProductionManagerDashboard() {
                 onClick={() => setSwitcherOpen((prev) => !prev)}
                 className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200/90 bg-white px-3.5 py-1.5 text-xs font-medium text-[#141414] shadow-2xs transition-colors hover:bg-slate-50 sm:text-[13px]"
               >
-                <span>{data?.productionTitle || 'SetCall Production'}</span>
-                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                <span>{data?.productionTitle || 'Select Production'}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ${
+                    switcherOpen ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
 
               {switcherOpen && (
@@ -346,7 +365,7 @@ export default function ProductionManagerDashboard() {
                     className="fixed inset-0 z-40"
                     onClick={() => setSwitcherOpen(false)}
                   />
-                  <div className="absolute left-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl">
+                  <div className="animate-dropdown absolute left-0 top-full z-50 mt-2 w-72 origin-top overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl">
                     <p className="px-3 py-1.5 text-[10.5px] font-semibold tracking-wider text-slate-400 uppercase">
                       Switch Production
                     </p>
@@ -358,22 +377,24 @@ export default function ProductionManagerDashboard() {
                       productionGroups.map((group) => {
                         const isSelected = group.title === data?.productionTitle;
                         return (
-                          <button
+                          <div
                             key={group.title}
-                            type="button"
-                            onClick={() => {
-                              setSwitcherOpen(false);
-                              if (!isSelected && group.latestSheet) {
-                                loadCallSheets(group.latestSheet._id);
-                              }
-                            }}
-                            className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left transition-colors ${
+                            className={`flex items-center justify-between rounded-xl px-3 py-2 transition-colors ${
                               isSelected
                                 ? 'bg-[#f3f4f6] font-semibold text-[#141414]'
                                 : 'text-slate-700 hover:bg-slate-50'
                             }`}
                           >
-                            <div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSwitcherOpen(false);
+                                if (!isSelected && group.latestSheet) {
+                                  loadCallSheets(group.latestSheet._id);
+                                }
+                              }}
+                              className="flex-1 cursor-pointer text-left"
+                            >
                               <p className="text-xs font-medium text-[#141414]">
                                 {group.title}
                               </p>
@@ -383,11 +404,31 @@ export default function ProductionManagerDashboard() {
                                   ? 'call sheet'
                                   : 'call sheets'}
                               </p>
+                            </button>
+
+                            <div className="flex items-center gap-1.5">
+                              {isSelected && (
+                                <Check className="h-3.5 w-3.5 shrink-0 text-[#141414]" />
+                              )}
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSwitcherOpen(false);
+                                  setDeleteTarget({
+                                    kind: 'production',
+                                    title: group.title,
+                                    count: group.sheets.length,
+                                  });
+                                }}
+                                className="cursor-pointer rounded-md p-1 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                                aria-label={`Delete production ${group.title}`}
+                                title="Delete production"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
                             </div>
-                            {isSelected && (
-                              <Check className="h-3.5 w-3.5 shrink-0 text-[#141414]" />
-                            )}
-                          </button>
+                          </div>
                         );
                       })
                     )}
@@ -421,7 +462,11 @@ export default function ProductionManagerDashboard() {
                 >
                   <Calendar className="h-3.5 w-3.5 text-slate-500" />
                   <span>Day {data.shootDay}</span>
-                  <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ${
+                      daySwitcherOpen ? 'rotate-180' : ''
+                    }`}
+                  />
                 </button>
 
                 {daySwitcherOpen && (
@@ -430,7 +475,7 @@ export default function ProductionManagerDashboard() {
                       className="fixed inset-0 z-40"
                       onClick={() => setDaySwitcherOpen(false)}
                     />
-                    <div className="absolute left-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl">
+                    <div className="animate-dropdown absolute left-0 top-full z-50 mt-2 w-64 origin-top overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl">
                       <p className="px-3 py-1.5 text-[10.5px] font-semibold tracking-wider text-slate-400 uppercase">
                         Shoot Days ({activeProductionDays.length})
                       </p>
@@ -473,7 +518,7 @@ export default function ProductionManagerDashboard() {
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     setDaySwitcherOpen(false);
-                                    setDeleteTarget(sheet);
+                                    setDeleteTarget({ kind: 'sheet', sheet });
                                   }}
                                   className="cursor-pointer rounded-md p-1 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
                                   aria-label={`Delete Day ${sheet.shootDay}`}
@@ -528,24 +573,37 @@ export default function ProductionManagerDashboard() {
         {/* Dashboard Body */}
         <main className="mx-auto w-full max-w-[1200px] flex-1 space-y-5 p-4 sm:p-7">
           {loading ? (
-            <div className="flex h-64 items-center justify-center rounded-[20px] border border-slate-200/70 bg-white text-sm text-slate-500">
-              Loading call sheet from database...
-            </div>
-          ) : error || !data ? (
-            <div className="rounded-[20px] border border-slate-200/70 bg-white p-8 text-center">
+            <DashboardSkeleton />
+          ) : error ? (
+            <div className="animate-card rounded-[20px] border border-slate-200/70 bg-white p-8 text-center">
               <h2 className="text-lg font-bold text-[#141414]">
-                No Call Sheet Data Found
+                Could Not Load Call Sheet
               </h2>
-              <p className="mt-1 text-xs text-slate-500">
-                {error || 'Create a new film or call sheet to get started.'}
+              <p className="mt-1 text-xs text-slate-500">{error}</p>
+            </div>
+          ) : !data ? (
+            <div className="animate-card flex min-h-[60vh] flex-col items-center justify-center px-4 text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/90 text-[#141414] shadow-xs">
+                <ClapperboardIcon className="h-7 w-7" />
+              </div>
+              <h2 className="mt-4 text-xl font-bold tracking-tight text-[#141414]">
+                Select a production
+              </h2>
+              <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-slate-500">
+                Choose a production from the{' '}
+                <span className="font-semibold text-[#141414]">
+                  Select Production
+                </span>{' '}
+                dropdown at the top, or create a new film.
               </p>
+
               <button
                 type="button"
                 onClick={() => {
                   setCreateMode('new-film');
                   setCreateModalOpen(true);
                 }}
-                className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#141414] px-5 py-2.5 text-xs font-medium text-white hover:bg-[#262626]"
+                className="mt-6 inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#141414] px-5 py-2.5 text-xs font-medium text-white shadow-xs transition-colors hover:bg-[#262626]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Create New Film</span>
@@ -565,18 +623,6 @@ export default function ProductionManagerDashboard() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(window.location.href);
-                      showToast('Share link copied to clipboard');
-                    }}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-[#141414] shadow-2xs transition-colors hover:bg-slate-50"
-                  >
-                    <Share2 className="h-3.5 w-3.5 text-slate-600" />
-                    <span>Share Call Sheet</span>
-                  </button>
-
                   <div className="relative">
                     <button
                       type="button"
@@ -588,7 +634,11 @@ export default function ProductionManagerDashboard() {
                       <span>
                         {downloadingPdf ? 'Generating...' : 'Download PDF'}
                       </span>
-                      <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ${
+                          pdfMenuOpen ? 'rotate-180' : ''
+                        }`}
+                      />
                     </button>
 
                     {pdfMenuOpen && (
@@ -597,7 +647,7 @@ export default function ProductionManagerDashboard() {
                           className="fixed inset-0 z-30"
                           onClick={() => setPdfMenuOpen(false)}
                         />
-                        <div className="absolute right-0 top-full z-40 mt-2 w-56 overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl">
+                        <div className="animate-dropdown absolute right-0 top-full z-40 mt-2 w-56 origin-top-right overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl">
                           <button
                             type="button"
                             onClick={() => handleDownloadDayPdf(data)}
@@ -645,7 +695,7 @@ export default function ProductionManagerDashboard() {
               {/* Hero Banner + 4 Stat Cards */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                 {/* Dark Shoot Day Banner */}
-                <div className="relative overflow-hidden rounded-[20px] bg-gradient-to-r from-[#18191c] via-[#222428] to-[#32353b] p-6 text-white shadow-sm lg:col-span-7">
+                <div className="animate-card stagger-1 relative overflow-hidden rounded-[20px] bg-gradient-to-r from-[#18191c] via-[#222428] to-[#32353b] p-6 text-white shadow-sm lg:col-span-7">
                   <svg
                     viewBox="0 0 180 180"
                     fill="currentColor"
@@ -667,7 +717,8 @@ export default function ProductionManagerDashboard() {
                     {data.productionTitle}
                   </p>
                   <h2 className="mt-2 text-2xl font-bold tracking-tight sm:text-[28px]">
-                    Shoot Day {data.shootDay} of {data.totalDays}
+                    Shoot Day <CountUp value={data.shootDay} /> of{' '}
+                    <CountUp value={data.totalDays} />
                   </h2>
 
                   <div className="mt-5 flex flex-wrap items-center gap-5 text-xs text-slate-300">
@@ -684,40 +735,40 @@ export default function ProductionManagerDashboard() {
 
                 {/* 4 Stat Cards */}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:col-span-5">
-                  <div className="flex flex-col items-center justify-center rounded-[18px] border border-slate-200/70 bg-white px-3 py-5 text-center shadow-2xs">
+                  <div className="animate-card stagger-1 flex flex-col items-center justify-center rounded-[18px] border border-slate-200/70 bg-white px-3 py-5 text-center shadow-2xs transition-transform duration-200 hover:-translate-y-0.5">
                     <User className="h-5 w-5 text-slate-600" />
                     <span className="mt-2.5 text-2xl font-bold tracking-tight text-[#141414]">
-                      {data.stats?.total ?? 0}
+                      <CountUp value={data.stats?.total ?? 0} />
                     </span>
                     <span className="mt-0.5 text-[11.5px] font-medium text-slate-500">
                       Total
                     </span>
                   </div>
 
-                  <div className="flex flex-col items-center justify-center rounded-[18px] border border-slate-200/70 bg-white px-3 py-5 text-center shadow-2xs">
+                  <div className="animate-card stagger-2 flex flex-col items-center justify-center rounded-[18px] border border-slate-200/70 bg-white px-3 py-5 text-center shadow-2xs transition-transform duration-200 hover:-translate-y-0.5">
                     <TheaterMasksIcon className="h-5 w-5 text-slate-600" />
                     <span className="mt-2.5 text-2xl font-bold tracking-tight text-[#141414]">
-                      {data.stats?.cast ?? 0}
+                      <CountUp value={data.stats?.cast ?? 0} />
                     </span>
                     <span className="mt-0.5 text-[11.5px] font-medium text-slate-500">
                       Cast
                     </span>
                   </div>
 
-                  <div className="flex flex-col items-center justify-center rounded-[18px] border border-slate-200/70 bg-white px-3 py-5 text-center shadow-2xs">
+                  <div className="animate-card stagger-3 flex flex-col items-center justify-center rounded-[18px] border border-slate-200/70 bg-white px-3 py-5 text-center shadow-2xs transition-transform duration-200 hover:-translate-y-0.5">
                     <GroupIcon className="h-5 w-5 text-slate-600" />
                     <span className="mt-2.5 text-2xl font-bold tracking-tight text-[#141414]">
-                      {data.stats?.crew ?? 0}
+                      <CountUp value={data.stats?.crew ?? 0} />
                     </span>
                     <span className="mt-0.5 text-[11.5px] font-medium text-slate-500">
                       Crew
                     </span>
                   </div>
 
-                  <div className="flex flex-col items-center justify-center rounded-[18px] border border-slate-200/70 bg-white px-3 py-5 text-center shadow-2xs">
+                  <div className="animate-card stagger-4 flex flex-col items-center justify-center rounded-[18px] border border-slate-200/70 bg-white px-3 py-5 text-center shadow-2xs transition-transform duration-200 hover:-translate-y-0.5">
                     <ClapperboardIcon className="h-5 w-5 text-slate-600" />
                     <span className="mt-2.5 text-2xl font-bold tracking-tight text-[#141414]">
-                      {data.stats?.scenes ?? 0}
+                      <CountUp value={data.stats?.scenes ?? 0} />
                     </span>
                     <span className="mt-0.5 text-[11.5px] font-medium text-slate-500">
                       Scenes
@@ -729,7 +780,7 @@ export default function ProductionManagerDashboard() {
               {/* Middle Row: Today's Schedule + Scenes for Today */}
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                 {/* Today's Schedule */}
-                <section className="rounded-[20px] border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6">
+                <section className="animate-card stagger-3 rounded-[20px] border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Calendar className="h-4 w-4 text-slate-700" />
@@ -773,12 +824,13 @@ export default function ProductionManagerDashboard() {
                 </section>
 
                 {/* Scenes for Today */}
-                <section className="rounded-[20px] border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6">
+                <section className="animate-card stagger-4 rounded-[20px] border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <ClapperboardIcon className="h-4 w-4 text-slate-700" />
                       <h3 className="text-sm font-bold text-[#141414]">
-                        Scenes for Today ({data.scenes?.length ?? 0})
+                        Scenes for Today (
+                        <CountUp value={data.scenes?.length ?? 0} />)
                       </h3>
                     </div>
                   </div>
@@ -810,7 +862,7 @@ export default function ProductionManagerDashboard() {
               </div>
 
               {/* Bottom Card: Cast / Crew Table */}
-              <section className="rounded-[20px] border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6">
+              <section className="animate-card stagger-5 rounded-[20px] border border-slate-200/70 bg-white p-5 shadow-2xs sm:p-6">
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                   <div className="inline-flex w-fit items-center rounded-full bg-[#f1f3f5] p-1">
                     <button
@@ -822,7 +874,7 @@ export default function ProductionManagerDashboard() {
                           : 'text-slate-600 hover:text-[#141414]'
                       }`}
                     >
-                      Cast ({data.stats?.cast ?? 0})
+                      Cast (<CountUp value={data.stats?.cast ?? 0} />)
                     </button>
                     <button
                       type="button"
@@ -833,7 +885,7 @@ export default function ProductionManagerDashboard() {
                           : 'text-slate-600 hover:text-[#141414]'
                       }`}
                     >
-                      Crew ({data.stats?.crew ?? 0})
+                      Crew (<CountUp value={data.stats?.crew ?? 0} />)
                     </button>
                   </div>
 
@@ -853,30 +905,20 @@ export default function ProductionManagerDashboard() {
                 </div>
 
                 <div className="mt-4 overflow-x-auto">
-                  <table className="w-full min-w-[640px] border-collapse text-left">
+                  <table className="w-full min-w-[540px] border-collapse text-left">
                     <thead>
                       <tr className="border-b border-slate-100 text-[11.5px] font-medium text-slate-500">
-                        <th className="w-9 py-2.5 pl-1">
-                          <input
-                            type="checkbox"
-                            checked={allChecked}
-                            onChange={toggleSelectAll}
-                            aria-label="Select all"
-                            className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-[#141414]"
-                          />
-                        </th>
                         <th className="py-2.5">Name</th>
                         <th className="py-2.5">Character / Role</th>
                         <th className="py-2.5">Call Time</th>
                         <th className="py-2.5">Department</th>
-                        <th className="py-2.5">Status</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-[13px]">
                       {filteredPeople.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={6}
+                            colSpan={4}
                             className="py-8 text-center text-xs text-slate-400"
                           >
                             {searchQuery
@@ -890,15 +932,6 @@ export default function ProductionManagerDashboard() {
                             key={person._id}
                             className="transition-colors hover:bg-slate-50/70"
                           >
-                            <td className="py-3 pl-1">
-                              <input
-                                type="checkbox"
-                                checked={Boolean(selectedIds[person._id])}
-                                onChange={() => toggleSelectOne(person._id)}
-                                aria-label={`Select ${person.name}`}
-                                className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-[#141414]"
-                              />
-                            </td>
                             <td className="py-3">
                               <div className="flex items-center gap-3">
                                 <span
@@ -923,19 +956,6 @@ export default function ProductionManagerDashboard() {
                             </td>
                             <td className="py-3 text-slate-600">
                               {person.department}
-                            </td>
-                            <td className="py-3">
-                              <span
-                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                                  person.status === 'On Set'
-                                    ? 'bg-sky-50 text-sky-700'
-                                    : person.status === 'Pending'
-                                      ? 'bg-amber-50 text-amber-700'
-                                      : 'bg-emerald-50 text-emerald-700'
-                                }`}
-                              >
-                                {person.status}
-                              </span>
                             </td>
                           </tr>
                         ))
@@ -984,8 +1004,9 @@ export default function ProductionManagerDashboard() {
           showToast('Call sheet updated!');
         }}
         onDeleted={() => {
+          sessionStorage.removeItem(ACTIVE_SHEET_KEY);
           setData(null);
-          loadCallSheets();
+          loadCallSheets(null);
           showToast('Call sheet deleted');
         }}
       />
@@ -993,16 +1014,22 @@ export default function ProductionManagerDashboard() {
       {/* Delete Confirmation Modal */}
       <ConfirmDeleteModal
         isOpen={Boolean(deleteTarget)}
-        title="Delete Call Sheet?"
-        message={
-          deleteTarget
-            ? `This will permanently delete "${deleteTarget.productionTitle} — Day ${deleteTarget.shootDay}" and its linked cast & crew.`
-            : ''
+        title={
+          deleteTarget?.kind === 'production'
+            ? 'Delete Production?'
+            : 'Delete Call Sheet?'
         }
-        confirmLabel="Delete Call Sheet"
+        message={
+          deleteTarget?.kind === 'production'
+            ? `This will permanently delete "${deleteTarget.title}" (${deleteTarget.count} ${deleteTarget.count === 1 ? 'call sheet' : 'call sheets'}) and all linked cast & crew.`
+            : deleteTarget?.sheet
+              ? `This will permanently delete "${deleteTarget.sheet.productionTitle} — Day ${deleteTarget.sheet.shootDay}" and its linked cast & crew.`
+              : ''
+        }
+        confirmLabel="Delete"
         loading={deletingSheet}
         onCancel={() => setDeleteTarget(null)}
-        onConfirm={confirmDeleteCallSheet}
+        onConfirm={confirmDeleteAction}
       />
 
       {/* AI Assistant Chatbot */}

@@ -13,6 +13,35 @@ function getGeminiClient() {
   return new GoogleGenAI({ apiKey });
 }
 
+function formatAiError(err) {
+  const raw = err?.message || 'AI request failed';
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed?.error?.message) {
+      return parsed.error.message;
+    }
+  } catch {
+    // Not JSON
+  }
+  return raw;
+}
+
+async function generateWithRetry(ai, params) {
+  const models = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite'];
+  let lastErr;
+  for (const model of models) {
+    try {
+      return await ai.models.generateContent({ ...params, model });
+    } catch (err) {
+      lastErr = err;
+      const msg = err?.message || '';
+      const isTransient = msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('429');
+      if (!isTransient) throw err;
+    }
+  }
+  throw lastErr;
+}
+
 const parseSchema = {
   type: Type.OBJECT,
   properties: {
@@ -87,8 +116,7 @@ router.post('/parse-callsheet', async (req, res) => {
     }
 
     const ai = getGeminiClient();
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite',
+    const response = await generateWithRetry(ai, {
       contents: `Extract film call sheet information from the plain text below.
 Return times in 24-hour HH:MM format (e.g. "06:30", "14:00").
 If a field is not mentioned, return an empty string (or empty array).
@@ -106,7 +134,7 @@ ${text}`,
     const parsed = JSON.parse(response.text || '{}');
     res.json(parsed);
   } catch (err) {
-    res.status(500).json({ error: err.message || 'AI parsing failed' });
+    res.status(500).json({ error: formatAiError(err) });
   }
 });
 
@@ -156,8 +184,7 @@ router.post('/chat', async (req, res) => {
       { role: 'user', parts: [{ text: message }] },
     ];
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite',
+    const response = await generateWithRetry(ai, {
       contents,
       config: {
         systemInstruction: `You are SetCall AI, an experienced 1st AD / Production Assistant for the SetCall call sheet app.
@@ -175,7 +202,7 @@ ${contextText}`,
 
     res.json({ reply: response.text || 'No response generated.' });
   } catch (err) {
-    res.status(500).json({ error: err.message || 'AI chat failed' });
+    res.status(500).json({ error: formatAiError(err) });
   }
 });
 
