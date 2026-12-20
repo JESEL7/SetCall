@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
-import ctaClapperboardImg from '../assets/cta-clapperboard.jpg';
+import ctaClapperboardImg from '../assets/cta-clapperboard.png';
 
 export default function LandingCtaSection() {
   const navigate = useNavigate();
@@ -13,7 +13,7 @@ export default function LandingCtaSection() {
           <img
             src={ctaClapperboardImg}
             alt="SetCall clapperboard, film reel, film strip, and director megaphone"
-            className="w-full max-w-[580px] select-none object-contain mix-blend-multiply dark:rounded-3xl dark:mix-blend-normal"
+            className="w-full max-w-[640px] select-none object-contain"
           />
         </div>
 

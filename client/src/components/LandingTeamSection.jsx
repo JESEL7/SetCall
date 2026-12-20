@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react';
 import { ClapperboardIcon, GroupIcon } from './Icons';
-import directorChairImg from '../assets/team-director-chair.jpg';
-import crewBadgeImg from '../assets/team-crew-badge.jpg';
+import directorChairImg from '../assets/team-director-chair.png';
+import crewBadgeImg from '../assets/team-crew-badge.png';
 
 const TEAM_CARDS = [
   {
@@ -101,7 +101,7 @@ export default function LandingTeamSection() {
                 <img
                   src={card.image}
                   alt={card.imageAlt}
-                  className="w-44 shrink-0 self-center select-none object-contain mix-blend-multiply sm:w-48 sm:self-end lg:w-52 xl:w-56 dark:rounded-2xl dark:mix-blend-normal"
+                  className="w-44 shrink-0 self-center select-none object-contain sm:w-48 sm:self-end lg:w-52 xl:w-56"
                 />
               </div>
             </div>

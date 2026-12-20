@@ -7,7 +7,7 @@ import LandingHowItWorksSection from '../components/LandingHowItWorksSection';
 import LandingTeamSection from '../components/LandingTeamSection';
 import LandingCtaSection from '../components/LandingCtaSection';
 import LandingFooter from '../components/LandingFooter';
-import heroEquipmentImg from '../assets/hero-equipment.jpg';
+import heroEquipmentImg from '../assets/hero-equipment.png';
 
 export default function LandingPage() {
   const navigate = useNavigate();
@@ -143,7 +143,7 @@ export default function LandingPage() {
               <img
                 src={heroEquipmentImg}
                 alt="SetCall director chair, film reel, clapperboard, and studio light"
-                className="w-full max-w-[720px] select-none object-contain mix-blend-multiply dark:rounded-3xl dark:mix-blend-normal"
+                className="w-full max-w-[780px] select-none object-contain"
               />
             </div>
           </div>
