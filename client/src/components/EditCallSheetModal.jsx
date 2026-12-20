@@ -21,6 +21,7 @@ export default function EditCallSheetModal({
   const [scenes, setScenes] = useState([]);
   const [schedule, setSchedule] = useState([]);
   const [members, setMembers] = useState([]);
+  const [availableUsers, setAvailableUsers] = useState([]);
   const [deletedMemberIds, setDeletedMemberIds] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -68,6 +69,7 @@ export default function EditCallSheetModal({
       ...(callSheet.crew || []),
     ].map((m) => ({
       _id: m._id,
+      userId: m.userId || '',
       name: m.name || '',
       type: m.type || 'cast',
       role: m.role || '',
@@ -77,6 +79,13 @@ export default function EditCallSheetModal({
     }));
     setMembers(combined);
     setDeletedMemberIds([]);
+
+    fetch('/api/auth/users')
+      .then((res) => (res.ok ? res.json() : []))
+      .then((list) => {
+        if (Array.isArray(list)) setAvailableUsers(list);
+      })
+      .catch(() => {});
   }, [isOpen, callSheet]);
 
   if (!isOpen || !callSheet) return null;
@@ -234,6 +243,7 @@ export default function EditCallSheetModal({
         ),
         ...validMembers.map((m) => {
           const payload = {
+            userId: m.userId || undefined,
             name: m.name.trim(),
             type: m.type,
             role: m.role.trim(),
@@ -517,15 +527,42 @@ export default function EditCallSheetModal({
                           <label className="mb-1 block text-[10.5px] font-medium text-slate-500">
                             Name
                           </label>
-                          <input
-                            type="text"
-                            placeholder="e.g. Arjun Ravi"
-                            value={member.name}
-                            onChange={(e) =>
-                              updateMember(idx, 'name', e.target.value)
-                            }
+                          <select
+                            value={member.userId || ''}
+                            onChange={(e) => {
+                              const rolePool = availableUsers.filter(
+                                (u) => u.role === member.type
+                              );
+                              const selected = rolePool.find(
+                                (u) => u.id === e.target.value
+                              );
+                              setMembers((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? {
+                                        ...item,
+                                        userId: selected?.id || '',
+                                        name: selected?.name || '',
+                                      }
+                                    : item
+                                )
+                              );
+                            }}
                             className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium focus:border-[#141414] focus:outline-none"
-                          />
+                          >
+                            <option value="">
+                              {member.name
+                                ? `${member.name} (unlinked)`
+                                : `Select ${member.type} user...`}
+                            </option>
+                            {availableUsers
+                              .filter((u) => u.role === member.type)
+                              .map((u) => (
+                                <option key={u.id} value={u.id}>
+                                  {u.name} ({u.email})
+                                </option>
+                              ))}
+                          </select>
                         </div>
 
                         <div className="sm:col-span-2">

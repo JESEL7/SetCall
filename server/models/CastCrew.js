@@ -22,6 +22,16 @@ const castCrewSchema = new mongoose.Schema(
       ref: 'CallSheet',
       required: false,
     },
+    managerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      index: true,
+    },
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      index: true,
+    },
   },
   { timestamps: true }
 );

@@ -3,10 +3,24 @@ import CastCrew from '../models/CastCrew.js';
 
 const router = Router();
 
-// GET /api/cast-crew — List cast & crew (optional ?type=cast|crew, ?callSheetId=..., ?search=...)
+// GET /api/cast-crew — List cast & crew (optional ?type=cast|crew, ?callSheetId=..., ?managerId=..., ?search=...)
 router.get('/', async (req, res) => {
   try {
     const filter = {};
+    if (req.user?.role === 'manager') {
+      filter.managerId = req.user.id;
+    } else if (req.user?.role === 'cast' || req.user?.role === 'crew') {
+      filter.$or = [
+        { userId: req.user.id },
+        { name: req.user.name, type: req.user.role },
+      ];
+      if (req.query.managerId) {
+        filter.managerId = req.query.managerId;
+      }
+    } else {
+      return res.json([]);
+    }
+
     if (req.query.type === 'cast' || req.query.type === 'crew') {
       filter.type = req.query.type;
     }
@@ -62,7 +76,10 @@ router.get('/:id', async (req, res) => {
 // POST /api/cast-crew — Add a cast or crew member
 router.post('/', async (req, res) => {
   try {
-    const created = await CastCrew.create(req.body);
+    const created = await CastCrew.create({
+      ...req.body,
+      managerId: req.user.id,
+    });
     res.status(201).json(created);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -72,8 +89,8 @@ router.post('/', async (req, res) => {
 // PATCH /api/cast-crew/:id — Update a cast or crew member (e.g. callTime, status, role)
 router.patch('/:id', async (req, res) => {
   try {
-    const updated = await CastCrew.findByIdAndUpdate(
-      req.params.id,
+    const updated = await CastCrew.findOneAndUpdate(
+      { _id: req.params.id, managerId: req.user.id },
       { $set: req.body },
       { new: true, runValidators: true }
     );
@@ -89,7 +106,10 @@ router.patch('/:id', async (req, res) => {
 // DELETE /api/cast-crew/:id — Remove a cast or crew member
 router.delete('/:id', async (req, res) => {
   try {
-    const deleted = await CastCrew.findByIdAndDelete(req.params.id);
+    const deleted = await CastCrew.findOneAndDelete({
+      _id: req.params.id,
+      managerId: req.user.id,
+    });
     if (!deleted) {
       return res.status(404).json({ error: 'Cast/Crew member not found' });
     }

@@ -28,6 +28,7 @@ import AiAssistantDrawer from '../components/AiAssistantDrawer';
 import ConfirmDeleteModal from '../components/ConfirmDeleteModal';
 import CountUp from '../components/CountUp';
 import { DashboardSkeleton } from '../components/Skeleton';
+import { useAuth } from '../context/AuthContext';
 
 const AVATAR_PALETTE = [
   'bg-amber-100 text-amber-900',
@@ -278,7 +279,8 @@ export default function ProductionManagerDashboard() {
     );
   }, [people, searchQuery]);
 
-  const managerName = data?.managerName || 'Jesel';
+  const { user } = useAuth();
+  const managerName = user?.name || data?.managerName || 'Production Manager';
   const managerFirst = managerName.split(' ')[0];
   const managerInitials = managerName
     .split(/\s+/)

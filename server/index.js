@@ -8,6 +8,8 @@ import mongoose from 'mongoose';
 import callSheetRoutes from './routes/callSheetRoutes.js';
 import castCrewRoutes from './routes/castCrewRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
+import authRoutes from './routes/authRoutes.js';
+import { requireAuth, requireRole } from './middleware/auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -82,10 +84,18 @@ app.use('/api', async (req, res, next) => {
   }
 });
 
-// MongoDB-backed API routes
-app.use('/api/callsheets', callSheetRoutes);
-app.use('/api/cast-crew', castCrewRoutes);
-app.use('/api/ai', aiRoutes);
+function requireManagerOnWrite(req, res, next) {
+  if (req.method === 'GET') {
+    return next();
+  }
+  return requireRole('manager')(req, res, next);
+}
+
+// Auth & MongoDB-backed API routes
+app.use('/api/auth', authRoutes);
+app.use('/api/callsheets', requireAuth, requireManagerOnWrite, callSheetRoutes);
+app.use('/api/cast-crew', requireAuth, requireManagerOnWrite, castCrewRoutes);
+app.use('/api/ai', requireAuth, requireRole('manager'), aiRoutes);
 
 // Serve built React frontend in production (e.g., Render)
 const clientDistPath = path.resolve(__dirname, '../client/dist');

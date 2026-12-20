@@ -34,6 +34,11 @@ const callSheetSchema = new mongoose.Schema(
     location: { type: String, required: true, trim: true },
     generalCallTime: { type: String, required: true, trim: true },
     managerName: { type: String, default: 'Jesel', trim: true },
+    managerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      index: true,
+    },
     scenes: { type: [sceneSchema], default: [] },
     schedule: { type: [scheduleItemSchema], default: [] },
   },

@@ -1,33 +1,43 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Calendar,
   Check,
   ChevronDown,
   Clapperboard,
-  Search,
+  Clock,
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import { GroupIcon, TheaterMasksIcon } from '../components/Icons';
 import { MemberListSkeleton } from '../components/Skeleton';
+import { useAuth } from '../context/AuthContext';
 
 export default function MemberPortal({ type = 'cast' }) {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const isCast = type === 'cast';
+
+  const [managers, setManagers] = useState([]);
+  const [selectedManagerId, setSelectedManagerId] = useState('');
+  const [managerMenuOpen, setManagerMenuOpen] = useState(false);
+  const [managersLoading, setManagersLoading] = useState(true);
 
   const [allSheets, setAllSheets] = useState([]);
   const [selectedTitle, setSelectedTitle] = useState('');
   const [selectedSheetId, setSelectedSheetId] = useState('');
   const [movieMenuOpen, setMovieMenuOpen] = useState(false);
   const [dayMenuOpen, setDayMenuOpen] = useState(false);
+  const managerMenuRef = useRef(null);
   const movieMenuRef = useRef(null);
   const dayMenuRef = useRef(null);
 
   useEffect(() => {
     const handleOutsideClick = (e) => {
+      if (managerMenuRef.current && !managerMenuRef.current.contains(e.target)) {
+        setManagerMenuOpen(false);
+      }
       if (movieMenuRef.current && !movieMenuRef.current.contains(e.target)) {
         setMovieMenuOpen(false);
       }
@@ -38,7 +48,7 @@ export default function MemberPortal({ type = 'cast' }) {
     document.addEventListener('mousedown', handleOutsideClick);
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
-  const [sheetsLoading, setSheetsLoading] = useState(true);
+  const [sheetsLoading, setSheetsLoading] = useState(false);
 
   const [members, setMembers] = useState([]);
   const [membersLoading, setMembersLoading] = useState(false);
@@ -46,11 +56,46 @@ export default function MemberPortal({ type = 'cast' }) {
   const [selectedId, setSelectedId] = useState('');
   const [query, setQuery] = useState('');
 
-  // Load available productions & call sheets
+  // Load available Production Managers
   useEffect(() => {
     let ignore = false;
+    setManagersLoading(true);
+    fetch('/api/auth/managers')
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Failed to load production managers');
+        return res.json();
+      })
+      .then((list) => {
+        if (ignore || !Array.isArray(list)) return;
+        setManagers(list);
+        if (list.length > 0) {
+          setSelectedManagerId(list[0].id);
+        }
+      })
+      .catch((err) => {
+        if (!ignore) setError(err.message);
+      })
+      .finally(() => {
+        if (!ignore) setManagersLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  // Load available productions & call sheets ONLY for the selected Production Manager
+  useEffect(() => {
+    if (!selectedManagerId) {
+      setAllSheets([]);
+      setSelectedTitle('');
+      setSelectedSheetId('');
+      return;
+    }
+    let ignore = false;
     setSheetsLoading(true);
-    fetch('/api/callsheets')
+    setSelectedTitle('');
+    setSelectedSheetId('');
+    fetch(`/api/callsheets?managerId=${encodeURIComponent(selectedManagerId)}`)
       .then(async (res) => {
         if (!res.ok) throw new Error('Failed to load productions');
         return res.json();
@@ -72,7 +117,7 @@ export default function MemberPortal({ type = 'cast' }) {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [selectedManagerId]);
 
   const productions = useMemo(() => {
     const map = new Map();
@@ -103,7 +148,11 @@ export default function MemberPortal({ type = 'cast' }) {
     setMembersLoading(true);
     setError('');
     setSelectedId('');
-    fetch(`/api/cast-crew?type=${type}&callSheetId=${selectedSheetId}`)
+    fetch(
+      `/api/cast-crew?type=${type}&callSheetId=${selectedSheetId}&managerId=${encodeURIComponent(
+        selectedManagerId
+      )}`
+    )
       .then(async (res) => {
         if (!res.ok) throw new Error(`Failed to load ${type} members`);
         return res.json();
@@ -159,22 +208,9 @@ export default function MemberPortal({ type = 'cast' }) {
         rightLabelUppercase
       />
 
-      <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col px-5 pb-12 pt-6 sm:px-8 lg:px-10">
-        {/* Back Link */}
-        <div>
-          <Link
-            to="/cast-crew"
-            className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 transition-colors hover:text-[#141414]"
-          >
-            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-slate-200/70 text-slate-700">
-              <ArrowLeft className="h-3.5 w-3.5" />
-            </span>
-            <span>Back to Cast &amp; Crew</span>
-          </Link>
-        </div>
-
-        {/* Horizontal 2-Column Selection Card */}
-        <div className="animate-card stagger-1 mx-auto mt-6 w-full max-w-6xl rounded-[26px] border border-slate-200/70 bg-white p-6 shadow-[0_8px_32px_rgba(15,23,42,0.05)] sm:p-8">
+      <main className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center px-5 pb-12 pt-6 sm:px-8 lg:px-10">
+        {/* Horizontal 2-Column Portal Card */}
+        <div className="animate-card stagger-1 mx-auto w-full max-w-6xl rounded-[26px] border border-slate-200/70 bg-white p-6 shadow-[0_8px_32px_rgba(15,23,42,0.05)] sm:p-8">
           <div className="grid grid-cols-1 gap-8 md:grid-cols-12">
             {/* LEFT COLUMN: Portal Info + Movie & Shoot Day */}
             <div className="flex flex-col justify-between space-y-6 md:col-span-5">
@@ -197,8 +233,72 @@ export default function MemberPortal({ type = 'cast' }) {
                   </div>
                 </div>
 
-                {/* Movie & Shoot Day */}
+                {/* Production Manager, Movie & Shoot Day */}
                 <div className="mt-6 space-y-3.5">
+                  <div ref={managerMenuRef} className="relative">
+                    <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 uppercase">
+                      <GroupIcon className="h-3 w-3" />
+                      <span>Production Manager</span>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={managersLoading || managers.length === 0}
+                      onClick={() => {
+                        setMovieMenuOpen(false);
+                        setDayMenuOpen(false);
+                        setManagerMenuOpen((prev) => !prev);
+                      }}
+                      aria-label="Select production manager"
+                      className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-[#f8f9fb] px-3.5 py-2.5 text-left text-xs font-semibold text-[#141414] transition-colors hover:bg-white focus:border-[#141414] focus:outline-none disabled:opacity-50"
+                    >
+                      <span className="truncate">
+                        {managersLoading
+                          ? 'Loading managers...'
+                          : managers.find((m) => m.id === selectedManagerId)?.name ||
+                            'No production managers found'}
+                      </span>
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 ${
+                          managerMenuOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {managerMenuOpen && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-20"
+                          onClick={() => setManagerMenuOpen(false)}
+                        />
+                        <div className="animate-dropdown absolute left-0 top-full z-30 mt-1.5 w-full origin-top overflow-hidden rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-xl">
+                          <div className="max-h-52 space-y-0.5 overflow-y-auto">
+                            {managers.map((m) => {
+                              const active = m.id === selectedManagerId;
+                              return (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setManagerMenuOpen(false);
+                                    setSelectedManagerId(m.id);
+                                  }}
+                                  className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition-colors ${
+                                    active
+                                      ? 'bg-[#141414] font-semibold text-white'
+                                      : 'text-slate-700 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  <span className="truncate">{m.name}</span>
+                                  {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
                   <div ref={movieMenuRef} className="relative">
                     <label className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 uppercase">
                       <Clapperboard className="h-3 w-3" />
@@ -353,69 +453,48 @@ export default function MemberPortal({ type = 'cast' }) {
               )}
             </div>
 
-            {/* RIGHT COLUMN: Search + Member List + Continue */}
+            {/* RIGHT COLUMN: Logged-in Member Assignment & Schedule */}
             <div className="flex flex-col justify-between md:col-span-7 md:border-l md:border-slate-100 md:pl-8">
               <div>
                 <h2 className="text-lg font-bold tracking-tight text-[#141414]">
-                  Select your name
+                  Your Assignment
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Choose your assigned name to view your call time and schedule.
+                  Signed in as <span className="font-semibold text-[#141414]">{user?.name}</span> · Showing films assigned to you.
                 </p>
 
-                {/* Search input */}
-                <div className="relative mt-4">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={
-                      isCast
-                        ? 'Search cast member...'
-                        : 'Search crew member...'
-                    }
-                    aria-label={`Search ${type} member`}
-                    className="w-full rounded-xl border border-transparent bg-[#f3f4f6] py-2.5 pl-10 pr-4 text-sm text-[#141414] placeholder:text-slate-400 focus:border-slate-300 focus:bg-white focus:outline-none"
-                  />
-                </div>
-
-                {/* Member List */}
-                <div
-                  role="radiogroup"
-                  aria-label={`${isCast ? 'Cast' : 'Crew'} members`}
-                  className="cast-scroll mt-3.5 max-h-[260px] space-y-2 overflow-y-auto pr-1"
-                >
-                  {sheetsLoading || membersLoading ? (
+                <div className="mt-5 space-y-3">
+                  {managersLoading || sheetsLoading || membersLoading ? (
                     <MemberListSkeleton />
                   ) : error ? (
                     <p className="py-8 text-center text-xs text-rose-500">
                       {error}
                     </p>
-                  ) : filteredMembers.length === 0 ? (
-                    <p className="py-8 text-center text-xs text-slate-400">
-                      {query
-                        ? `No ${type} members match "${query}".`
-                        : `No ${type} members added for this shoot day yet.`}
-                    </p>
+                  ) : managers.length === 0 || allSheets.length === 0 || members.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-slate-200 bg-[#f8f9fb] px-5 py-10 text-center">
+                      <p className="text-sm font-semibold text-[#141414]">
+                        No shoots assigned to you yet
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Ask your Production Manager to add you to a call sheet.
+                      </p>
+                    </div>
                   ) : (
-                    filteredMembers.map((member) => {
+                    members.map((member) => {
                       const isSelected = member._id === selectedId;
                       return (
                         <button
                           key={member._id}
                           type="button"
-                          role="radio"
-                          aria-checked={isSelected}
                           onClick={() => setSelectedId(member._id)}
-                          className={`flex w-full cursor-pointer items-center justify-between rounded-2xl px-3.5 py-2.5 text-left transition-all ${
+                          className={`flex w-full cursor-pointer items-center justify-between rounded-2xl px-4 py-3.5 text-left transition-all ${
                             isSelected
                               ? 'border-[1.5px] border-[#141414] bg-white shadow-xs'
                               : 'border border-slate-200/80 bg-white hover:border-slate-300'
                           }`}
                         >
                           <div className="flex items-center gap-3.5">
-                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f1f3f5] text-xs font-semibold text-[#141414]">
+                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f1f3f5] text-xs font-semibold text-[#141414]">
                               {member.initials}
                             </span>
                             <div>
@@ -430,17 +509,10 @@ export default function MemberPortal({ type = 'cast' }) {
                             </div>
                           </div>
 
-                          <span
-                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                              isSelected
-                                ? 'border-[#141414]'
-                                : 'border-slate-300'
-                            }`}
-                          >
-                            {isSelected && (
-                              <span className="h-2.5 w-2.5 rounded-full bg-[#141414]" />
-                            )}
-                          </span>
+                          <div className="flex items-center gap-1.5 rounded-full bg-[#f3f4f6] px-3 py-1 text-xs font-semibold text-[#141414]">
+                            <Clock className="h-3.5 w-3.5 text-slate-500" />
+                            <span>{member.callTime}</span>
+                          </div>
                         </button>
                       );
                     })
@@ -453,9 +525,9 @@ export default function MemberPortal({ type = 'cast' }) {
                 type="button"
                 disabled={!selectedId}
                 onClick={handleContinue}
-                className="mt-5 flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#141414] px-6 py-3 text-sm font-medium text-white transition-all hover:bg-[#262626] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                className="mt-6 flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#141414] px-6 py-3.5 text-sm font-medium text-white transition-all hover:bg-[#262626] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <span>Continue</span>
+                <span>View My Call Sheet &amp; Schedule</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
             </div>

@@ -54,11 +54,12 @@ export default function CreateCallSheetModal({
     },
   ]);
   const [castRows, setCastRows] = useState([
-    { name: '', role: '', callTime: '07:00' },
+    { userId: '', name: '', role: '', callTime: '07:00' },
   ]);
   const [crewRows, setCrewRows] = useState([
-    { name: '', role: '', department: 'Camera', callTime: '06:30' },
+    { userId: '', name: '', role: '', department: 'Camera', callTime: '06:30' },
   ]);
+  const [availableUsers, setAvailableUsers] = useState({ cast: [], crew: [] });
   const [submitting, setSubmitting] = useState(false);
   const [copyPreviousTeam, setCopyPreviousTeam] = useState(false);
   const [aiText, setAiText] = useState('');
@@ -69,6 +70,18 @@ export default function CreateCallSheetModal({
     if (!isOpen) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+
+    fetch('/api/auth/users')
+      .then((res) => (res.ok ? res.json() : []))
+      .then((list) => {
+        if (!Array.isArray(list)) return;
+        setAvailableUsers({
+          cast: list.filter((u) => u.role === 'cast'),
+          crew: list.filter((u) => u.role === 'crew'),
+        });
+      })
+      .catch(() => {});
+
     return () => {
       document.body.style.overflow = prevOverflow;
     };
@@ -299,6 +312,7 @@ export default function CreateCallSheetModal({
       const validCast = castRows
         .filter((c) => c.name.trim() && c.role.trim())
         .map((c) => ({
+          userId: c.userId || undefined,
           name: c.name.trim(),
           type: 'cast',
           role: c.role.trim(),
@@ -311,6 +325,7 @@ export default function CreateCallSheetModal({
       const validCrew = crewRows
         .filter((c) => c.name.trim() && c.role.trim())
         .map((c) => ({
+          userId: c.userId || undefined,
           name: c.name.trim(),
           type: 'crew',
           role: c.role.trim(),
@@ -322,6 +337,7 @@ export default function CreateCallSheetModal({
 
       const copiedMembers = copyPreviousTeam
         ? [...previousCast, ...previousCrew].map((m) => ({
+            userId: m.userId || undefined,
             name: m.name,
             type: m.type,
             role: m.role,
@@ -672,15 +688,37 @@ export default function CreateCallSheetModal({
                       key={idx}
                       className="grid grid-cols-12 items-center gap-2 rounded-xl border border-slate-200/80 bg-[#fafafa] p-2.5"
                     >
-                      <input
-                        type="text"
-                        placeholder="Actor name"
-                        value={cast.name}
-                        onChange={(e) =>
-                          updateCastRow(idx, 'name', e.target.value)
-                        }
+                      <select
+                        value={cast.userId || ''}
+                        onChange={(e) => {
+                          const selected = availableUsers.cast.find(
+                            (u) => u.id === e.target.value
+                          );
+                          setCastRows((prev) =>
+                            prev.map((c, i) =>
+                              i === idx
+                                ? {
+                                    ...c,
+                                    userId: selected?.id || '',
+                                    name: selected?.name || '',
+                                  }
+                                : c
+                            )
+                          );
+                        }}
                         className="col-span-4 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-[#141414] focus:outline-none"
-                      />
+                      >
+                        <option value="">
+                          {availableUsers.cast.length === 0
+                            ? 'No registered cast users'
+                            : 'Select cast user...'}
+                        </option>
+                        {availableUsers.cast.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name} ({u.email})
+                          </option>
+                        ))}
+                      </select>
                       <input
                         type="text"
                         placeholder="Character"
@@ -716,15 +754,37 @@ export default function CreateCallSheetModal({
                       key={idx}
                       className="grid grid-cols-12 items-center gap-2 rounded-xl border border-slate-200/80 bg-[#fafafa] p-2.5"
                     >
-                      <input
-                        type="text"
-                        placeholder="Crew name"
-                        value={crew.name}
-                        onChange={(e) =>
-                          updateCrewRow(idx, 'name', e.target.value)
-                        }
+                      <select
+                        value={crew.userId || ''}
+                        onChange={(e) => {
+                          const selected = availableUsers.crew.find(
+                            (u) => u.id === e.target.value
+                          );
+                          setCrewRows((prev) =>
+                            prev.map((c, i) =>
+                              i === idx
+                                ? {
+                                    ...c,
+                                    userId: selected?.id || '',
+                                    name: selected?.name || '',
+                                  }
+                                : c
+                            )
+                          );
+                        }}
                         className="col-span-3 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-[#141414] focus:outline-none"
-                      />
+                      >
+                        <option value="">
+                          {availableUsers.crew.length === 0
+                            ? 'No registered crew users'
+                            : 'Select crew user...'}
+                        </option>
+                        {availableUsers.crew.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name} ({u.email})
+                          </option>
+                        ))}
+                      </select>
                       <input
                         type="text"
                         placeholder="Role (e.g. Gaffer)"

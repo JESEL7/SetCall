@@ -16,10 +16,33 @@ function toMinutes(timeStr = '') {
   return hours * 60 + mins;
 }
 
-// GET /api/callsheets — List all call sheets (optional ?productionTitle=... sorted by shootDay)
+// GET /api/callsheets — List all call sheets (scoped by managerId or assigned Cast/Crew user)
 router.get('/', async (req, res) => {
   try {
     const filter = {};
+    if (req.user?.role === 'manager') {
+      filter.managerId = req.user.id;
+    } else if (req.user?.role === 'cast' || req.user?.role === 'crew') {
+      const assigned = await CastCrew.find({
+        $or: [
+          { userId: req.user.id },
+          { name: req.user.name, type: req.user.role },
+        ],
+      })
+        .select('callSheetId')
+        .lean();
+      const assignedIds = assigned.map((m) => m.callSheetId).filter(Boolean);
+      if (assignedIds.length === 0) {
+        return res.json([]);
+      }
+      filter._id = { $in: assignedIds };
+      if (req.query.managerId) {
+        filter.managerId = req.query.managerId;
+      }
+    } else {
+      return res.json([]);
+    }
+
     if (req.query.productionTitle) {
       filter.productionTitle = req.query.productionTitle;
     }
@@ -34,9 +57,11 @@ router.get('/', async (req, res) => {
 });
 
 async function hydrateCallSheet(sheet) {
-  const members = await CastCrew.find({
-    $or: [{ callSheetId: sheet._id }, { callSheetId: { $exists: false } }],
-  })
+  const memberFilter = sheet.managerId
+    ? { callSheetId: sheet._id }
+    : { $or: [{ callSheetId: sheet._id }, { callSheetId: { $exists: false } }] };
+
+  const members = await CastCrew.find(memberFilter)
     .sort({ callTime: 1 })
     .lean();
 
@@ -70,9 +95,10 @@ async function hydrateCallSheet(sheet) {
 }
 
 // GET /api/callsheets/latest — Active/latest call sheet with sorted scenes & cast/crew
-router.get('/latest', async (_req, res) => {
+router.get('/latest', async (req, res) => {
   try {
-    const sheet = await CallSheet.findOne().sort({ createdAt: -1 }).lean();
+    const filter = req.user?.role === 'manager' ? { managerId: req.user.id } : {};
+    const sheet = await CallSheet.findOne(filter).sort({ createdAt: -1 }).lean();
     if (!sheet) {
       return res.status(404).json({ error: 'No call sheets found' });
     }
@@ -86,7 +112,13 @@ router.get('/latest', async (_req, res) => {
 router.get('/production/:title/hydrated', async (req, res) => {
   try {
     const productionTitle = decodeURIComponent(req.params.title);
-    const sheets = await CallSheet.find({ productionTitle })
+    const filter = { productionTitle };
+    if (req.user?.role === 'manager') {
+      filter.managerId = req.user.id;
+    } else if (req.query.managerId) {
+      filter.managerId = req.query.managerId;
+    }
+    const sheets = await CallSheet.find(filter)
       .sort({ shootDay: 1, createdAt: 1 })
       .lean();
     if (sheets.length === 0) {
@@ -102,7 +134,11 @@ router.get('/production/:title/hydrated', async (req, res) => {
 // GET /api/callsheets/:id — Single hydrated call sheet by ID
 router.get('/:id', async (req, res) => {
   try {
-    const sheet = await CallSheet.findById(req.params.id).lean();
+    const filter = { _id: req.params.id };
+    if (req.user?.role === 'manager') {
+      filter.managerId = req.user.id;
+    }
+    const sheet = await CallSheet.findOne(filter).lean();
     if (!sheet) {
       return res.status(404).json({ error: 'Call sheet not found' });
     }
@@ -115,7 +151,11 @@ router.get('/:id', async (req, res) => {
 // POST /api/callsheets — Create a new call sheet
 router.post('/', async (req, res) => {
   try {
-    const created = await CallSheet.create(req.body);
+    const created = await CallSheet.create({
+      ...req.body,
+      managerId: req.user.id,
+      managerName: req.user.name || req.body.managerName,
+    });
     res.status(201).json(created);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -125,8 +165,8 @@ router.post('/', async (req, res) => {
 // PATCH /api/callsheets/:id — Update a call sheet (shoot day info, scenes, schedule)
 router.patch('/:id', async (req, res) => {
   try {
-    const updated = await CallSheet.findByIdAndUpdate(
-      req.params.id,
+    const updated = await CallSheet.findOneAndUpdate(
+      { _id: req.params.id, managerId: req.user.id },
       { $set: req.body },
       { new: true, runValidators: true }
     );
@@ -143,7 +183,12 @@ router.patch('/:id', async (req, res) => {
 router.delete('/production/:title', async (req, res) => {
   try {
     const productionTitle = decodeURIComponent(req.params.title);
-    const sheets = await CallSheet.find({ productionTitle }).select('_id').lean();
+    const sheets = await CallSheet.find({
+      productionTitle,
+      managerId: req.user.id,
+    })
+      .select('_id')
+      .lean();
     if (sheets.length === 0) {
       return res.status(404).json({ error: 'Production not found' });
     }
@@ -163,7 +208,10 @@ router.delete('/production/:title', async (req, res) => {
 // DELETE /api/callsheets/:id — Delete a single call sheet and its linked cast/crew
 router.delete('/:id', async (req, res) => {
   try {
-    const deleted = await CallSheet.findByIdAndDelete(req.params.id);
+    const deleted = await CallSheet.findOneAndDelete({
+      _id: req.params.id,
+      managerId: req.user.id,
+    });
     if (!deleted) {
       return res.status(404).json({ error: 'Call sheet not found' });
     }

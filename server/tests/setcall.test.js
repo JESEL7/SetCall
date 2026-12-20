@@ -5,6 +5,9 @@ import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import callSheetRoutes from '../routes/callSheetRoutes.js';
 import castCrewRoutes from '../routes/castCrewRoutes.js';
+import authRoutes from '../routes/authRoutes.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import User from '../models/User.js';
 import aiRoutes, {
   fallbackChatReply,
   fallbackParseCallSheet,
@@ -91,6 +94,12 @@ describe('SetCall API Integration Tests', { skip: !process.env.MONGO_URI }, () =
   let baseUrl;
   let createdSheetId;
   let createdMemberId;
+  let managerToken;
+  let castToken;
+  const testEmails = [
+    `__test_mgr_${Date.now()}@setcall.test`,
+    `__test_cast_${Date.now()}@setcall.test`,
+  ];
 
   before(async () => {
     await mongoose.connect(process.env.MONGO_URI);
@@ -99,9 +108,12 @@ describe('SetCall API Integration Tests', { skip: !process.env.MONGO_URI }, () =
     app.get('/api/health', (_req, res) =>
       res.json({ status: 'ok', dbConnected: mongoose.connection.readyState === 1 })
     );
-    app.use('/api/callsheets', callSheetRoutes);
-    app.use('/api/cast-crew', castCrewRoutes);
-    app.use('/api/ai', aiRoutes);
+    const requireManagerOnWrite = (req, res, next) =>
+      req.method === 'GET' ? next() : requireRole('manager')(req, res, next);
+    app.use('/api/auth', authRoutes);
+    app.use('/api/callsheets', requireAuth, requireManagerOnWrite, callSheetRoutes);
+    app.use('/api/cast-crew', requireAuth, requireManagerOnWrite, castCrewRoutes);
+    app.use('/api/ai', requireAuth, requireRole('manager'), aiRoutes);
 
     await new Promise((resolve) => {
       server = app.listen(0, '127.0.0.1', () => {
@@ -110,14 +122,43 @@ describe('SetCall API Integration Tests', { skip: !process.env.MONGO_URI }, () =
         resolve();
       });
     });
+
+    // Sign up test manager and cast users
+    const mgrSignup = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Test Manager',
+        email: testEmails[0],
+        password: 'password123',
+        role: 'manager',
+      }),
+    });
+    const mgrData = await mgrSignup.json();
+    managerToken = mgrData.token;
+
+    const castSignup = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Test Cast',
+        email: testEmails[1],
+        password: 'password123',
+        role: 'cast',
+      }),
+    });
+    const castData = await castSignup.json();
+    castToken = castData.token;
   });
 
   after(async () => {
-    if (createdSheetId) {
+    if (createdSheetId && managerToken) {
       await fetch(`${baseUrl}/api/callsheets/${createdSheetId}`, {
         method: 'DELETE',
+        headers: { Authorization: `Bearer ${managerToken}` },
       }).catch(() => {});
     }
+    await User.deleteMany({ email: { $in: testEmails } }).catch(() => {});
     if (server) {
       await new Promise((resolve) => server.close(resolve));
     }
@@ -132,10 +173,49 @@ describe('SetCall API Integration Tests', { skip: !process.env.MONGO_URI }, () =
     assert.equal(body.dbConnected, true);
   });
 
+  test('Auth enforces signup/login, 401 unauthenticated, and 403 role access', async () => {
+    const unauthRes = await fetch(`${baseUrl}/api/callsheets`);
+    assert.equal(unauthRes.status, 401);
+
+    const dupRes = await fetch(`${baseUrl}/api/auth/signup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Duplicate',
+        email: testEmails[0],
+        password: 'password123',
+        role: 'manager',
+      }),
+    });
+    assert.equal(dupRes.status, 409);
+
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: testEmails[0], password: 'password123' }),
+    });
+    assert.equal(loginRes.status, 200);
+    const loginBody = await loginRes.json();
+    assert.equal(loginBody.user.role, 'manager');
+
+    const forbiddenRes = await fetch(`${baseUrl}/api/callsheets`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${castToken}`,
+      },
+      body: JSON.stringify({ productionTitle: 'Blocked' }),
+    });
+    assert.equal(forbiddenRes.status, 403);
+  });
+
   test('POST /api/callsheets rejects missing required fields with 400', async () => {
     const res = await fetch(`${baseUrl}/api/callsheets`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${managerToken}`,
+      },
       body: JSON.stringify({ productionTitle: 'Incomplete' }),
     });
     assert.equal(res.status, 400);
@@ -145,7 +225,10 @@ describe('SetCall API Integration Tests', { skip: !process.env.MONGO_URI }, () =
     // 1. Create call sheet with intentionally unsorted scenes
     const createRes = await fetch(`${baseUrl}/api/callsheets`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${managerToken}`,
+      },
       body: JSON.stringify({
         productionTitle: '__TEST_AUTOMATED_FILM__',
         shootDay: 1,
@@ -170,7 +253,10 @@ describe('SetCall API Integration Tests', { skip: !process.env.MONGO_URI }, () =
     // 2. Add a cast member linked to this call sheet
     const memberRes = await fetch(`${baseUrl}/api/cast-crew`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${managerToken}`,
+      },
       body: JSON.stringify({
         name: 'Test Actor',
         type: 'cast',
@@ -185,7 +271,9 @@ describe('SetCall API Integration Tests', { skip: !process.env.MONGO_URI }, () =
     assert.equal(member.initials, 'TA');
 
     // 3. Hydrated GET /api/callsheets/:id returns scenes & schedule sorted by time
-    const getRes = await fetch(`${baseUrl}/api/callsheets/${createdSheetId}`);
+    const getRes = await fetch(`${baseUrl}/api/callsheets/${createdSheetId}`, {
+      headers: { Authorization: `Bearer ${managerToken}` },
+    });
     assert.equal(getRes.status, 200);
     const hydrated = await getRes.json();
     assert.equal(hydrated.scenes[0].sceneNumber, '1');
@@ -196,7 +284,10 @@ describe('SetCall API Integration Tests', { skip: !process.env.MONGO_URI }, () =
     // 4. PATCH /api/cast-crew/:id updates callTime
     const patchRes = await fetch(`${baseUrl}/api/cast-crew/${createdMemberId}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${managerToken}`,
+      },
       body: JSON.stringify({ callTime: '07:15 AM' }),
     });
     assert.equal(patchRes.status, 200);
@@ -204,7 +295,9 @@ describe('SetCall API Integration Tests', { skip: !process.env.MONGO_URI }, () =
     assert.equal(patched.callTime, '07:15 AM');
 
     // 5. GET /api/cast-crew/:id populates callSheetId with sorted scenes
-    const singleMemberRes = await fetch(`${baseUrl}/api/cast-crew/${createdMemberId}`);
+    const singleMemberRes = await fetch(`${baseUrl}/api/cast-crew/${createdMemberId}`, {
+      headers: { Authorization: `Bearer ${managerToken}` },
+    });
     assert.equal(singleMemberRes.status, 200);
     const populated = await singleMemberRes.json();
     assert.equal(populated.callSheetId.scenes[0].sceneNumber, '1');
@@ -212,25 +305,34 @@ describe('SetCall API Integration Tests', { skip: !process.env.MONGO_URI }, () =
     // 6. DELETE /api/callsheets/:id cascade-deletes linked CastCrew
     const delRes = await fetch(`${baseUrl}/api/callsheets/${createdSheetId}`, {
       method: 'DELETE',
+      headers: { Authorization: `Bearer ${managerToken}` },
     });
     assert.equal(delRes.status, 200);
     createdSheetId = null;
 
-    const checkMemberRes = await fetch(`${baseUrl}/api/cast-crew/${createdMemberId}`);
+    const checkMemberRes = await fetch(`${baseUrl}/api/cast-crew/${createdMemberId}`, {
+      headers: { Authorization: `Bearer ${managerToken}` },
+    });
     assert.equal(checkMemberRes.status, 404);
   });
 
   test('AI endpoints validate empty inputs with 400', async () => {
     const parseRes = await fetch(`${baseUrl}/api/ai/parse-callsheet`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${managerToken}`,
+      },
       body: JSON.stringify({ text: '   ' }),
     });
     assert.equal(parseRes.status, 400);
 
     const chatRes = await fetch(`${baseUrl}/api/ai/chat`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${managerToken}`,
+      },
       body: JSON.stringify({ message: '' }),
     });
     assert.equal(chatRes.status, 400);

@@ -1,23 +1,21 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Compass,
   Home,
   LayoutDashboard,
+  LogIn,
+  LogOut,
   Moon,
   Sun,
 } from 'lucide-react';
 import { GroupIcon, TheaterMasksIcon } from './Icons';
-
-const SHORTCUT_PAGES = [
-  { label: 'Home', to: '/', icon: Home },
-  { label: 'Production Manager', to: '/manager', icon: LayoutDashboard },
-  { label: 'Cast Portal', to: '/cast', icon: TheaterMasksIcon },
-  { label: 'Crew Portal', to: '/crew', icon: GroupIcon },
-];
+import { getRoleLabel, useAuth } from '../context/AuthContext';
 
 export default function QuickNavWidget() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, isAuthenticated, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [dark, setDark] = useState(() => {
     if (typeof window === 'undefined') return false;
@@ -35,6 +33,27 @@ export default function QuickNavWidget() {
     }
   }, [dark]);
 
+  const shortcutPages = [{ label: 'Home', to: '/', icon: Home }];
+  if (!isAuthenticated) {
+    shortcutPages.push({ label: 'Sign Up / Log In', to: '/welcome', icon: LogIn });
+  } else if (user.role === 'manager') {
+    shortcutPages.push({
+      label: 'Production Manager',
+      to: '/manager',
+      icon: LayoutDashboard,
+    });
+  } else if (user.role === 'cast') {
+    shortcutPages.push({ label: 'Cast Portal', to: '/cast', icon: TheaterMasksIcon });
+  } else if (user.role === 'crew') {
+    shortcutPages.push({ label: 'Crew Portal', to: '/crew', icon: GroupIcon });
+  }
+
+  const handleLogout = () => {
+    logout();
+    setOpen(false);
+    navigate('/welcome');
+  };
+
   return (
     <div
       className="fixed bottom-5 left-5 z-40"
@@ -43,13 +62,24 @@ export default function QuickNavWidget() {
     >
       {/* Expanded Menu on Hover / Click */}
       {open && (
-        <div className="animate-dropdown mb-2.5 w-56 origin-bottom-left overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-1.5 shadow-2xl backdrop-blur-md">
+        <div className="animate-dropdown mb-2.5 w-60 origin-bottom-left overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 p-1.5 shadow-2xl backdrop-blur-md">
+          {isAuthenticated && (
+            <div className="mb-1.5 border-b border-slate-200/70 px-3 py-2">
+              <p className="truncate text-xs font-bold text-[#141414]">
+                {user.name}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {getRoleLabel(user.role)}
+              </p>
+            </div>
+          )}
+
           <p className="px-3 py-1.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
             Quick Navigation
           </p>
 
           <nav className="space-y-0.5">
-            {SHORTCUT_PAGES.map((page) => {
+            {shortcutPages.map((page) => {
               const Icon = page.icon;
               const isActive = location.pathname === page.to;
               return (
@@ -70,8 +100,8 @@ export default function QuickNavWidget() {
             })}
           </nav>
 
-          {/* Dark / Light Mode Toggle */}
-          <div className="mt-1.5 border-t border-slate-200/70 pt-1.5">
+          {/* Dark / Light Mode Toggle + Logout */}
+          <div className="mt-1.5 space-y-0.5 border-t border-slate-200/70 pt-1.5">
             <button
               type="button"
               onClick={() => setDark((prev) => !prev)}
@@ -97,6 +127,17 @@ export default function QuickNavWidget() {
                 />
               </span>
             </button>
+
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium text-rose-600 transition-colors hover:bg-rose-50"
+              >
+                <LogOut className="h-3.5 w-3.5 shrink-0" />
+                <span>Log Out</span>
+              </button>
+            )}
           </div>
         </div>
       )}
