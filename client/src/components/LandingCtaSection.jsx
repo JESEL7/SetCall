@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import ctaClapperboardImg from '../assets/cta-clapperboard.png';
+import ScrollReveal from './ScrollReveal';
 
 export default function LandingCtaSection() {
   const navigate = useNavigate();
@@ -9,16 +10,16 @@ export default function LandingCtaSection() {
     <section className="relative z-10 mx-auto w-full max-w-[1600px] px-6 pt-8 pb-16 sm:px-10 sm:pt-10 sm:pb-20 lg:px-16">
       <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
         {/* Left: Cinematic Visual Composition */}
-        <div className="animate-card flex items-center justify-center lg:col-span-6 lg:justify-start">
+        <ScrollReveal direction="left" className="flex items-center justify-center lg:col-span-6 lg:justify-start">
           <img
             src={ctaClapperboardImg}
             alt="SetCall clapperboard, film reel, film strip, and director megaphone"
             className="w-full max-w-[640px] select-none object-contain"
           />
-        </div>
+        </ScrollReveal>
 
         {/* Right: Headline, Description, Primary CTA */}
-        <div className="animate-card stagger-1 text-center lg:col-span-6 lg:text-left">
+        <ScrollReveal direction="right" delay={120} className="text-center lg:col-span-6 lg:text-left">
           <h2 className="text-[32px] font-bold tracking-tight text-[#141414] sm:text-[48px] xl:text-[54px] sm:leading-[1.08]">
             Your next production
             <br />
@@ -40,7 +41,7 @@ export default function LandingCtaSection() {
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
-        </div>
+        </ScrollReveal>
       </div>
     </section>
   );

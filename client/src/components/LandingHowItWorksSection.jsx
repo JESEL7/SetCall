@@ -1,5 +1,6 @@
 import { Calendar, Share } from 'lucide-react';
 import { ClapperboardIcon } from './Icons';
+import ScrollReveal from './ScrollReveal';
 
 const STEPS = [
   {
@@ -29,7 +30,7 @@ export default function LandingHowItWorksSection() {
       className="relative z-10 mx-auto w-full max-w-[1600px] scroll-mt-20 px-6 pt-8 pb-14 sm:px-10 sm:pt-10 sm:pb-16 lg:px-16"
     >
       {/* Centered Section Heading */}
-      <div className="animate-card mx-auto max-w-3xl text-center">
+      <ScrollReveal className="mx-auto max-w-3xl text-center">
         <div className="flex items-center justify-center gap-3.5">
           <span className="h-px w-8 bg-[#141414]/60 sm:w-10" />
           <span className="text-[11px] font-semibold tracking-[0.18em] text-[#141414] uppercase sm:text-xs">
@@ -46,7 +47,7 @@ export default function LandingHowItWorksSection() {
           Set up your film, plan the shoot, and share the call sheet with your
           team — all in one place.
         </p>
-      </div>
+      </ScrollReveal>
 
       {/* Three-Step Cards with Dashed Desktop Connectors */}
       <div className="relative mt-12">
@@ -60,28 +61,27 @@ export default function LandingHowItWorksSection() {
           {STEPS.map((step, idx) => {
             const Icon = step.icon;
             return (
-              <div
-                key={step.number}
-                className={`animate-card stagger-${idx + 1} relative flex h-full flex-col items-center rounded-[24px] border border-slate-200/70 bg-white px-7 pt-10 pb-9 text-center shadow-[0_6px_28px_rgba(15,23,42,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_34px_rgba(15,23,42,0.08)] sm:px-8 sm:pt-11 sm:pb-10`}
-              >
-                {/* Numbered step badge */}
-                <span className="absolute top-5 left-6 flex h-7 w-7 items-center justify-center rounded-full bg-[#141414] text-xs font-bold text-white">
-                  {step.number}
-                </span>
+              <ScrollReveal key={step.number} delay={idx * 120} direction="scale">
+                <div className="relative flex h-full flex-col items-center rounded-[24px] border border-slate-200/70 bg-white px-7 pt-10 pb-9 text-center shadow-[0_6px_28px_rgba(15,23,42,0.04)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_34px_rgba(15,23,42,0.08)] sm:px-8 sm:pt-11 sm:pb-10">
+                  {/* Numbered step badge */}
+                  <span className="absolute top-5 left-6 flex h-7 w-7 items-center justify-center rounded-full bg-[#141414] text-xs font-bold text-white">
+                    {step.number}
+                  </span>
 
-                {/* Icon container */}
-                <div className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-[#f3f4f6] text-[#141414]">
-                  <Icon className="h-8 w-8" />
+                  {/* Icon container */}
+                  <div className="flex h-[72px] w-[72px] items-center justify-center rounded-2xl bg-[#f3f4f6] text-[#141414]">
+                    <Icon className="h-8 w-8" />
+                  </div>
+
+                  <h3 className="mt-5 text-[19px] font-bold tracking-tight text-[#141414]">
+                    {step.title}
+                  </h3>
+
+                  <p className="mt-2 max-w-[300px] text-[14px] leading-relaxed text-slate-500">
+                    {step.description}
+                  </p>
                 </div>
-
-                <h3 className="mt-5 text-[19px] font-bold tracking-tight text-[#141414]">
-                  {step.title}
-                </h3>
-
-                <p className="mt-2 max-w-[300px] text-[14px] leading-relaxed text-slate-500">
-                  {step.description}
-                </p>
-              </div>
+              </ScrollReveal>
             );
           })}
         </div>
